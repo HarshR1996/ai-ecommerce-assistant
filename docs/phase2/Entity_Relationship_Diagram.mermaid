@@ -1,0 +1,100 @@
+erDiagram
+    tasks ||--o{ task_products : "has many"
+    tasks ||--o{ generated_images : "has many"
+    tasks ||--o{ api_cost_log : "has many"
+    task_products ||--o{ generated_images : "has many"
+    usage_records }o--|| tasks : "aggregates from"
+
+    tasks {
+        UUID id PK
+        VARCHAR user_id
+        ENUM type "LISTING | IMAGE_GENERATION | IMAGE_ANALYSIS | COMBINED"
+        ENUM status "PENDING | PROCESSING | COMPLETED | FAILED"
+        ENUM image_mode "fast | budget | NULL"
+        VARCHAR platform "meesho"
+        VARCHAR category "Chronograph-Watches"
+        INT total_products
+        INT completed_products
+        TEXT input_template_path
+        TEXT output_template_path
+        TEXT output_images_path
+        VARCHAR batch_job_id
+        INT total_tokens_input
+        INT total_tokens_output
+        DECIMAL total_cost_usd
+        VARCHAR error_code
+        TEXT error_message
+        TIMESTAMP created_at
+        TIMESTAMP started_at
+        TIMESTAMP completed_at
+        TIMESTAMP expires_at
+        BOOLEAN files_deleted
+    }
+
+    task_products {
+        UUID id PK
+        UUID task_id FK
+        INT product_index
+        ENUM status "PENDING | PROCESSING | COMPLETED | FAILED"
+        TEXT input_description
+        JSONB input_image_paths "array of 2-4 ref paths"
+        JSONB analysis_result "product_type colors material"
+        JSONB listing_data "column_name to value pairs"
+        JSONB listing_validation "dropdown matches warnings"
+        INT template_row
+        INT tokens_used
+        DECIMAL cost_usd
+        TIMESTAMP created_at
+        TIMESTAMP completed_at
+    }
+
+    generated_images {
+        UUID id PK
+        UUID task_id FK
+        UUID product_id FK
+        INT slot "1-7"
+        VARCHAR shot_type "white_bg_main angle detail lifestyle infographic size_chart"
+        ENUM generation_method "ai_generated | code_generated"
+        TEXT file_path
+        INT file_size_bytes
+        INT width "1024"
+        INT height "1024"
+        JSONB compliance "white_bg watermark_free text_free framing_ok overall_pass"
+        DECIMAL consistency_score "0.00-1.00"
+        INT retries_used "max 2"
+        BOOLEAN needs_review
+        INT tokens_used
+        DECIMAL cost_usd
+        TIMESTAMP created_at
+    }
+
+    usage_records {
+        UUID id PK
+        VARCHAR user_id
+        VARCHAR month "YYYY-MM"
+        INT listings_generated
+        INT images_generated
+        INT ai_images_generated
+        BIGINT total_tokens_input
+        BIGINT total_tokens_output
+        DECIMAL total_cost_usd
+        VARCHAR tier "free starter growth pro"
+        INT max_listings
+        INT max_images
+        TIMESTAMP updated_at
+    }
+
+    api_cost_log {
+        UUID id PK
+        UUID task_id FK
+        VARCHAR model "gemini-2.5-flash or flash-image"
+        VARCHAR call_type "listing_gen image_analysis image_gen image_retry"
+        ENUM mode "standard | batch"
+        INT tokens_input
+        INT tokens_output
+        DECIMAL cost_usd
+        INT duration_ms
+        BOOLEAN success
+        TEXT error_detail
+        TIMESTAMP created_at
+    }

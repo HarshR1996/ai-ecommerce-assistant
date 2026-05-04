@@ -1,0 +1,971 @@
+openapi: 3.0.3
+info:
+  title: AI E-Commerce Assistant API
+  description: |
+    REST API for AI-powered product listing generation and image generation 
+    for Meesho marketplace. V1 — Meesho only.
+    
+    ## Authentication
+    All endpoints (except /health) require Bearer token authentication.
+    Token is validated against the partner desktop app's auth service.
+    
+    ## Async Pattern
+    Heavy operations (listing generation, image generation) use an async 
+    task pattern: POST creates a task → poll GET /status → GET /download.
+    
+    ## Rate Limits
+    Per-user rate limits based on subscription tier. Returns 429 when exceeded.
+    
+    ## File Expiry
+    All generated files expire after 24 hours and are auto-deleted.
+  version: 1.0.0
+  contact:
+    name: AI Developer
+    email: developer@example.com
+
+servers:
+  - url: https://api.example.com/api/v1
+    description: Production server
+  - url: http://localhost:8000/api/v1
+    description: Local development
+
+tags:
+  - name: Listing
+    description: Product listing generation from Meesho Excel templates
+  - name: Images
+    description: Product image generation and analysis
+  - name: System
+    description: Health checks and usage tracking
+
+# ============================================
+# SECURITY
+# ============================================
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token validated against partner app's auth service. User ID extracted for usage tracking.
+
+  # ============================================
+  # SCHEMAS
+  # ============================================
+  schemas:
+
+    # --- Enums ---
+    TaskStatus:
+      type: string
+      enum: [PENDING, PROCESSING, COMPLETED, FAILED]
+      description: Current state of an async task
+
+    TaskType:
+      type: string
+      enum: [LISTING, IMAGE_GENERATION, IMAGE_ANALYSIS]
+
+    ImageMode:
+      type: string
+      enum: [fast, budget]
+      default: fast
+      description: |
+        fast = Standard API (real-time, ~11s/image, full price)
+        budget = Batch API (30min-2hr, 50% cheaper)
+
+    ShotType:
+      type: string
+      enum: [white_bg_main, alternate_angle, close_up_detail, lifestyle_context]
+
+    # --- Task Response ---
+    TaskCreated:
+      type: object
+      required: [task_id, status, created_at]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        type:
+          $ref: '#/components/schemas/TaskType'
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-04-27T10:30:00Z"
+        estimated_time_seconds:
+          type: integer
+          description: Estimated time to complete in seconds
+          example: 15
+
+    # --- Listing Status ---
+    ListingStatus:
+      type: object
+      required: [task_id, status]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        type:
+          type: string
+          example: LISTING
+        progress:
+          type: object
+          properties:
+            total_products:
+              type: integer
+              example: 10
+            completed_products:
+              type: integer
+              example: 7
+            current_product:
+              type: integer
+              example: 8
+        result:
+          type: object
+          description: Present only when status is COMPLETED
+          properties:
+            download_url:
+              type: string
+              example: "/api/v1/listing/download/a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+            products_filled:
+              type: integer
+              example: 10
+            columns_filled:
+              type: integer
+              example: 28
+            expires_at:
+              type: string
+              format: date-time
+              example: "2026-04-28T10:30:00Z"
+        metadata:
+          $ref: '#/components/schemas/GenerationMetadata'
+        error:
+          $ref: '#/components/schemas/TaskError'
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    # --- Image Status ---
+    ImageStatus:
+      type: object
+      required: [task_id, status]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        type:
+          type: string
+          example: IMAGE_GENERATION
+        mode:
+          $ref: '#/components/schemas/ImageMode'
+        progress:
+          type: object
+          properties:
+            total_images:
+              type: integer
+              example: 4
+            completed_images:
+              type: integer
+              example: 2
+            failed_images:
+              type: integer
+              example: 0
+            retries_used:
+              type: integer
+              example: 0
+        result:
+          type: object
+          description: Present only when status is COMPLETED
+          properties:
+            download_url:
+              type: string
+              example: "/api/v1/images/download/a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+            images:
+              type: array
+              items:
+                $ref: '#/components/schemas/GeneratedImage'
+            expires_at:
+              type: string
+              format: date-time
+        metadata:
+          $ref: '#/components/schemas/GenerationMetadata'
+        error:
+          $ref: '#/components/schemas/TaskError'
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    # --- Generated Image Info ---
+    GeneratedImage:
+      type: object
+      properties:
+        slot:
+          type: integer
+          description: Image position (1-4)
+          example: 1
+        shot_type:
+          $ref: '#/components/schemas/ShotType'
+        filename:
+          type: string
+          example: "img1_white_bg_main.jpg"
+        width:
+          type: integer
+          example: 1024
+        height:
+          type: integer
+          example: 1024
+        file_size_bytes:
+          type: integer
+          example: 1258000
+        compliance:
+          $ref: '#/components/schemas/ComplianceResult'
+
+    # --- Image Analysis ---
+    ImageAnalysis:
+      type: object
+      properties:
+        product_type:
+          type: string
+          example: "chronograph watch"
+        category:
+          type: string
+          example: "Men Fashion/Accessories/Watches"
+        colors:
+          type: array
+          items:
+            type: string
+          example: ["blue", "silver", "brown"]
+        dominant_color:
+          type: string
+          example: "blue"
+        material_estimate:
+          type: string
+          example: "stainless steel case, leather strap"
+        material_confidence:
+          type: number
+          format: float
+          example: 0.85
+        pattern:
+          type: string
+          example: "solid"
+        brand_visible:
+          type: boolean
+          example: false
+        brand_name:
+          type: string
+          nullable: true
+          example: null
+        background_type:
+          type: string
+          example: "cluttered desk"
+        image_quality:
+          type: string
+          example: "good"
+        compliance:
+          $ref: '#/components/schemas/ComplianceResult'
+        suggested_shots:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShotType'
+
+    # --- Compliance Result ---
+    ComplianceResult:
+      type: object
+      properties:
+        white_background:
+          type: boolean
+          example: true
+        watermark_free:
+          type: boolean
+          example: true
+        text_overlay_free:
+          type: boolean
+          example: true
+        clear_focus:
+          type: boolean
+          example: true
+        proper_framing:
+          type: boolean
+          example: true
+        dimensions_ok:
+          type: boolean
+          example: true
+        file_size_ok:
+          type: boolean
+          example: true
+        overall_pass:
+          type: boolean
+          example: true
+
+    # --- Generation Metadata ---
+    GenerationMetadata:
+      type: object
+      properties:
+        tokens_used_input:
+          type: integer
+          example: 652
+        tokens_used_output:
+          type: integer
+          example: 345
+        cost_usd:
+          type: number
+          format: float
+          example: 0.158
+        cost_inr:
+          type: number
+          format: float
+          example: 13.18
+        model_used:
+          type: string
+          example: "gemini-2.5-flash"
+        processing_time_seconds:
+          type: number
+          format: float
+          example: 5.2
+
+    # --- Usage ---
+    UsageRecord:
+      type: object
+      properties:
+        user_id:
+          type: string
+          example: "user_abc123"
+        month:
+          type: string
+          example: "2026-04"
+        listings_generated:
+          type: integer
+          example: 42
+        images_generated:
+          type: integer
+          example: 156
+        total_tokens_input:
+          type: integer
+          example: 85000
+        total_tokens_output:
+          type: integer
+          example: 210000
+        total_cost_usd:
+          type: number
+          format: float
+          example: 24.85
+        total_cost_inr:
+          type: number
+          format: float
+          example: 2072.44
+        tier:
+          type: string
+          example: "standard"
+        limits:
+          type: object
+          properties:
+            max_listings_per_month:
+              type: integer
+              example: 500
+            max_images_per_month:
+              type: integer
+              example: 2000
+            listings_remaining:
+              type: integer
+              example: 458
+            images_remaining:
+              type: integer
+              example: 1844
+
+    # --- Health ---
+    HealthCheck:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+          example: "healthy"
+        version:
+          type: string
+          example: "1.0.0"
+        uptime_seconds:
+          type: integer
+          example: 86400
+        services:
+          type: object
+          properties:
+            redis:
+              type: string
+              enum: [connected, disconnected]
+              example: "connected"
+            gemini_api:
+              type: string
+              enum: [reachable, unreachable]
+              example: "reachable"
+            disk_usage_percent:
+              type: number
+              format: float
+              example: 34.5
+        queue:
+          type: object
+          properties:
+            pending_tasks:
+              type: integer
+              example: 3
+            active_workers:
+              type: integer
+              example: 3
+
+    # --- Error ---
+    TaskError:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "GENERATION_FAILED"
+        message:
+          type: string
+          example: "AI generation failed after 3 retries"
+        details:
+          type: string
+          nullable: true
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: "INVALID_FILE"
+            message:
+              type: string
+              example: "Uploaded file is not a valid Meesho Excel template"
+            details:
+              type: string
+              nullable: true
+              example: "Expected .xlsx format with Meesho template structure"
+
+# ============================================
+# PATHS
+# ============================================
+paths:
+
+  # ==========================================
+  # LISTING ENDPOINTS
+  # ==========================================
+  /listing/generate:
+    post:
+      tags: [Listing]
+      summary: Generate product listing from template
+      description: |
+        Upload a Meesho Excel template + product input (text and/or images).
+        Creates an async task. Returns task_id for polling.
+        
+        **Bulk support:** Upload multiple product images (one per product) 
+        to fill multiple rows in the template.
+        
+        **Template requirement:** Must be the original template downloaded 
+        from Meesho Seller Hub. Copies or recreated files will not work.
+      operationId: generateListing
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template:
+                  type: string
+                  format: binary
+                  description: Original Meesho Excel template (.xls/.xlsx). Max 10 MB.
+                product_images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  maxItems: 305
+                  description: |
+                    Product photos (JPG/PNG/WebP, max 10 MB each).
+                    One image per product = one row in template.
+                    At least one of product_images or product_descriptions required.
+                product_descriptions:
+                  type: array
+                  items:
+                    type: string
+                    maxLength: 2000
+                  maxItems: 305
+                  description: |
+                    Text descriptions, one per product.
+                    If both images and descriptions provided, they are paired by index.
+      responses:
+        '202':
+          description: Task created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCreated'
+              example:
+                task_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                status: PENDING
+                type: LISTING
+                created_at: "2026-04-27T10:30:00Z"
+                estimated_time_seconds: 15
+        '400':
+          description: Invalid file or input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalid_template:
+                  summary: Not a Meesho template
+                  value:
+                    error:
+                      code: INVALID_FILE
+                      message: "This doesn't appear to be a Meesho template"
+                      details: "Expected sheet named '*-Fill this' not found"
+                missing_input:
+                  summary: No product input provided
+                  value:
+                    error:
+                      code: INVALID_FILE
+                      message: "At least one product image or description is required"
+        '401':
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Plan limit or rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                plan_exceeded:
+                  summary: Monthly listing limit reached
+                  value:
+                    error:
+                      code: PLAN_EXCEEDED
+                      message: "Monthly listing limit reached (500/500)"
+                      details: "Upgrade your plan or wait until next billing cycle"
+                rate_limited:
+                  summary: Too many requests
+                  value:
+                    error:
+                      code: RATE_LIMITED
+                      message: "Too many requests. Try again in 30 seconds."
+
+  /listing/status/{task_id}:
+    get:
+      tags: [Listing]
+      summary: Check listing generation status
+      description: |
+        Poll this endpoint every 2-3 seconds to check task progress.
+        Response time is always under 200ms.
+        
+        When status is COMPLETED, the result object contains the download URL.
+        When status is FAILED, the error object contains failure details.
+      operationId: getListingStatus
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Task status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingStatus'
+              examples:
+                processing:
+                  summary: Task in progress
+                  value:
+                    task_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    status: PROCESSING
+                    type: LISTING
+                    progress:
+                      total_products: 10
+                      completed_products: 7
+                      current_product: 8
+                    created_at: "2026-04-27T10:30:00Z"
+                    completed_at: null
+                completed:
+                  summary: Task completed
+                  value:
+                    task_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    status: COMPLETED
+                    type: LISTING
+                    progress:
+                      total_products: 10
+                      completed_products: 10
+                      current_product: 10
+                    result:
+                      download_url: "/api/v1/listing/download/a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                      products_filled: 10
+                      columns_filled: 28
+                      expires_at: "2026-04-28T10:30:00Z"
+                    metadata:
+                      tokens_used_input: 920
+                      tokens_used_output: 2670
+                      cost_usd: 0.007
+                      cost_inr: 0.58
+                      model_used: "gemini-2.5-flash"
+                      processing_time_seconds: 18.5
+                    created_at: "2026-04-27T10:30:00Z"
+                    completed_at: "2026-04-27T10:30:18Z"
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /listing/download/{task_id}:
+    get:
+      tags: [Listing]
+      summary: Download filled Excel template
+      description: |
+        Returns the filled Meesho Excel file. Same format as uploaded.
+        AI-fillable columns are populated, seller-required fields left blank.
+        
+        **Link expires 24 hours after task completion.**
+        Returns 410 TASK_EXPIRED if the file has been deleted.
+      operationId: downloadListing
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Filled Excel file
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              description: Filename for download
+              schema:
+                type: string
+                example: 'attachment; filename="filled_template.xlsx"'
+        '404':
+          description: Task not found
+        '410':
+          description: File expired (>24 hours)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ==========================================
+  # IMAGE ENDPOINTS
+  # ==========================================
+  /images/generate:
+    post:
+      tags: [Images]
+      summary: Generate product images
+      description: |
+        Upload raw product photos. AI generates Meesho-compliant images 
+        (1024x1024, white background, no watermarks).
+        
+        **Processing modes:**
+        - `fast` — Standard API, results in ~50 seconds for 4 images. Full price.
+        - `budget` — Batch API, results in 30min-2hr. 50% cheaper.
+        
+        Raw photos are reference only — all output images are AI-generated fresh.
+      operationId: generateImages
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [product_images]
+              properties:
+                product_images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  minItems: 1
+                  maxItems: 5
+                  description: Raw product photos (JPG/PNG/WebP, max 10 MB each)
+                product_description:
+                  type: string
+                  maxLength: 500
+                  description: Optional text description to improve prompt quality
+                num_images:
+                  type: integer
+                  enum: [2, 4]
+                  default: 4
+                  description: Number of images to generate per product (2=budget, 4=standard)
+                shot_types:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ShotType'
+                  description: Preferred shot types. Default is all 4 types.
+                mode:
+                  $ref: '#/components/schemas/ImageMode'
+      responses:
+        '202':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCreated'
+              example:
+                task_id: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                status: PENDING
+                type: IMAGE_GENERATION
+                created_at: "2026-04-27T10:30:00Z"
+                estimated_time_seconds: 50
+        '400':
+          description: Invalid image input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication failed
+        '429':
+          description: Plan or rate limit exceeded
+
+  /images/status/{task_id}:
+    get:
+      tags: [Images]
+      summary: Check image generation status
+      description: |
+        Poll every 2-3 seconds (fast mode) or every 30 seconds (budget mode).
+        Response time is always under 200ms.
+      operationId: getImageStatus
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Task status with per-image progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageStatus'
+              examples:
+                processing:
+                  summary: Images being generated
+                  value:
+                    task_id: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                    status: PROCESSING
+                    type: IMAGE_GENERATION
+                    mode: fast
+                    progress:
+                      total_images: 4
+                      completed_images: 2
+                      failed_images: 0
+                      retries_used: 0
+                completed:
+                  summary: All images ready
+                  value:
+                    task_id: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                    status: COMPLETED
+                    type: IMAGE_GENERATION
+                    mode: fast
+                    progress:
+                      total_images: 4
+                      completed_images: 4
+                      failed_images: 0
+                      retries_used: 1
+                    result:
+                      download_url: "/api/v1/images/download/b2c3d4e5-f6a7-8901-bcde-f12345678901"
+                      images:
+                        - slot: 1
+                          shot_type: white_bg_main
+                          filename: "img1_white_bg_main.jpg"
+                          width: 1024
+                          height: 1024
+                          file_size_bytes: 1258000
+                          compliance:
+                            white_background: true
+                            watermark_free: true
+                            text_overlay_free: true
+                            clear_focus: true
+                            proper_framing: true
+                            dimensions_ok: true
+                            file_size_ok: true
+                            overall_pass: true
+                        - slot: 2
+                          shot_type: alternate_angle
+                          filename: "img2_alternate_angle.jpg"
+                          width: 1024
+                          height: 1024
+                          file_size_bytes: 1102000
+                          compliance:
+                            white_background: true
+                            watermark_free: true
+                            text_overlay_free: true
+                            clear_focus: true
+                            proper_framing: true
+                            dimensions_ok: true
+                            file_size_ok: true
+                            overall_pass: true
+                      expires_at: "2026-04-28T10:31:00Z"
+                    metadata:
+                      tokens_used_input: 212
+                      tokens_used_output: 5160
+                      cost_usd: 0.157
+                      cost_inr: 13.09
+                      model_used: "gemini-2.5-flash-image"
+                      processing_time_seconds: 48.2
+        '404':
+          description: Task not found
+
+  /images/download/{task_id}:
+    get:
+      tags: [Images]
+      summary: Download generated images
+      description: |
+        Returns a ZIP file containing all generated images.
+        Each image is 1024x1024 JPG, under 2 MB.
+        
+        **Link expires 24 hours after task completion.**
+      operationId: downloadImages
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: ZIP file with generated images
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: 'attachment; filename="product_images.zip"'
+        '404':
+          description: Task not found
+        '410':
+          description: File expired
+
+  /images/analyze:
+    post:
+      tags: [Images]
+      summary: Analyze image for Meesho compliance
+      description: |
+        Synchronous endpoint. Analyzes a single product image and returns 
+        detailed attributes and Meesho compliance report.
+        
+        Use this for pre-checking seller images before generation, 
+        or for standalone compliance validation.
+      operationId: analyzeImage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: Product image to analyze (JPG/PNG/WebP, max 10 MB)
+      responses:
+        '200':
+          description: Analysis results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageAnalysis'
+        '400':
+          description: Invalid image
+        '401':
+          description: Authentication failed
+
+  # ==========================================
+  # SYSTEM ENDPOINTS
+  # ==========================================
+  /usage/{user_id}:
+    get:
+      tags: [System]
+      summary: Get user usage statistics
+      description: |
+        Returns current month's usage stats for the specified user.
+        Includes listings/images generated, tokens consumed, costs, 
+        and remaining quota based on subscription tier.
+      operationId: getUsage
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+            example: "2026-04"
+          description: Specific month (YYYY-MM). Defaults to current month.
+      responses:
+        '200':
+          description: Usage statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageRecord'
+        '401':
+          description: Authentication failed
+
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      description: |
+        Returns service health status. No authentication required.
+        Reports Redis connectivity, Gemini API reachability, disk usage, 
+        and queue status.
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: Service health
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheck'

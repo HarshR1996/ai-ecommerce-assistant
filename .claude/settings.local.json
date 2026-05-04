@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(\\(Get-ChildItem -Path \"d:\\\\projects\\\\ai-ecommerce-assistant\\\\sample_data\\\\templates\" -Force\\).Count)"
+    ]
+  }
+}
