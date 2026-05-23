@@ -184,10 +184,11 @@ Stage 5: Output
 ### Vertex AI configuration
 
 ```python
-model = "imagen-4.0-generate-001"  # replaces deprecated gemini-2.5-flash-image (Oct 2026)
-# Uses Vertex AI Imagen API (vertexai.preview.vision_models), NOT generate_content
-# from vertexai.preview.vision_models import ImageGenerationModel
-image_config = {"aspect_ratio": "1:1", "number_of_images": 1}
+model = "gemini-2.5-flash-image"  # available on Vertex AI; deprecates Oct 2, 2026
+# Uses standard google-genai generate_content API (NOT Vertex AI Imagen API).
+# Accepts reference images as input (image-to-image) - required for exact product output.
+# Migration target: Gemini 3.x image successor, evaluated by Aug 2026.
+config = {"response_modalities": ["IMAGE", "TEXT"], "temperature": 0.4}
 ```
 
 ---

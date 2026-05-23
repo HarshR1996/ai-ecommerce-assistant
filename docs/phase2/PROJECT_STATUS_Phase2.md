@@ -57,7 +57,7 @@
 
 | Discovery | Impact | Action |
 |-----------|--------|--------|
-| gemini-2.5-flash-image deprecated Oct 2, 2026 | ~~V1 launches Sep 2026 — only 1 month before shutdown~~ | **RESOLVED:** Migrated to Vertex AI. Image generation uses Imagen 4 ($0.02/img Fast, $0.04/img Standard — 49% cheaper). Text generation unaffected (same model name, Vertex AI backend). |
+| gemini-2.5-flash-image deprecated Oct 2, 2026 | V1 launches Sep 2026 — ~1 month of production usage before shutdown | **OPEN:** Imagen 4 evaluated and rejected (text-to-image only, cannot match exact product). Sticking with `gemini-2.5-flash-image` on Vertex AI for now. **Action:** evaluate Gemini 3.x image successor by Aug 2026 and migrate before deprecation. |
 | Phase 1 pricing tiers lose money at full utilization | Standard ₹999 loses ₹631/user, Pro ₹2,499 loses ₹5,651/user | Restructured pricing: higher prices, lower quotas, overage charges |
 | Real Meesho template has 67 columns, 701 validations | Column names differ from Phase 1 assumptions, data starts at Row 5 not Row 2 | Parser must be fully dynamic, read dropdowns from Validation Sheet |
 | Batch API gives 50% off image generation | Per-product cost drops from ₹13.22 to ₹6.61 | Built dual-mode into architecture from day one |
@@ -122,7 +122,7 @@
 - [ ] Deployment timeline alignment — target Sep 2026 launch
 - [ ] Revenue split model — recommend API fee per product (₹8-10/product)
 - [ ] Partner to review wireframes and provide UI feedback
-- [ ] Schedule Imagen 4 Fast evaluation for V2 migration planning
+- [ ] Schedule Gemini 3.x image successor evaluation for `gemini-2.5-flash-image` migration (deadline Aug 2026)
 
 ---
 
@@ -152,10 +152,10 @@
 
 | Risk | Phase 1 status | Phase 2 update |
 |------|---------------|----------------|
-| Gemini API pricing increases | Medium probability | **RESOLVED:** Migrated to Vertex AI. Imagen 4 Fast at $0.02/image (49% cheaper than flash-image). Text calls unaffected. |
+| Gemini API pricing increases | Medium probability | MITIGATED: Migrated to Vertex AI (better SLA + IAM auth). `gemini-2.5-flash-image` still $0.039/image — Imagen 4 was cheaper but rejected (text-to-image only, cannot match exact product). |
 | Image quality inconsistency | Medium probability | MITIGATED: Chained generation + multi-reference + validation pipeline |
 | Meesho CSV template format changes | Low probability | MITIGATED: Dynamic parser reads column headers, not hardcoded |
 | JSON output reliability drops | Low probability | MITIGATED: Prompt method locked, retry logic designed |
 | High server costs at scale | Low probability | CONFIRMED LOW: ₹4,500/month covers 50+ users |
 | NEW: Pricing model loses money | — | RESOLVED: Restructured from flat subscription to base + overage model |
-| NEW: Model deprecation risk | — | IDENTIFIED: Must migrate by Oct 2026. Imagen 4 Fast is cheaper alternative. |
+| NEW: Model deprecation risk | — | OPEN: `gemini-2.5-flash-image` deprecates Oct 2, 2026. Imagen 4 evaluated and rejected (text-to-image only). Must evaluate Gemini 3.x image successor and migrate by Aug 2026. |

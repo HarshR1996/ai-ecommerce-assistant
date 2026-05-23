@@ -174,7 +174,7 @@ CREATE INDEX idx_usage_user_month ON usage_records (user_id, month);
 CREATE TABLE api_cost_log (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     task_id         UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-    model           VARCHAR(100) NOT NULL,               -- gemini-2.5-flash, imagen-4.0-generate-001
+    model           VARCHAR(100) NOT NULL,               -- gemini-2.5-flash, gemini-2.5-flash-image
     call_type       VARCHAR(50) NOT NULL,                -- listing_gen, image_analysis, image_gen, image_retry
     mode            api_call_mode NOT NULL,              -- standard, batch
 

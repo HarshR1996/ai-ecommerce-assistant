@@ -78,7 +78,7 @@ Tiers gate the monthly product quota, not a hard "unlimited" flag. Overage is al
 | Model | Use Case | Temperature | Notes |
 |-------|----------|-------------|-------|
 | `gemini-2.5-flash` | Text generation, attribute filling, analysis | 0.2–0.3 | Primary model for all Excel column generation |
-| `gemini-2.5-flash-image` | Product image generation | — | $0.039/image. **Deprecated Oct 2026.** Vertex AI replacement: Imagen 4 (`imagen-4.0-generate-001`). Uses Vertex AI Imagen API (not `generate_content`) — see Phase 3 Task 3 POC. |
+| `gemini-2.5-flash-image` | Product image generation | — | $0.039/image. Available on Vertex AI Model Garden today via `generate_content`. Accepts reference images (image-to-image) — required for "exact product" output. **Deprecates Oct 2, 2026** — must migrate to a successor model (likely Gemini 3.x image) before Aug 2026. Imagen 4 was evaluated but rejected: text-to-image only, cannot match exact product. |
 
 ---
 

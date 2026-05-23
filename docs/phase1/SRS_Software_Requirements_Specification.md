@@ -23,7 +23,7 @@ Desktop App (Partner) ←→ [HTTPS/REST] ←→ AI API Service (You) ←→ Gem
 |-------|-----------|---------|
 | Language | Python | 3.11+ |
 | Web framework | FastAPI | Latest |
-| AI provider | Google Vertex AI (Gemini + Imagen) | gemini-2.5-flash; imagen-4.0-generate-001 |
+| AI provider | Google Vertex AI (Gemini) | gemini-2.5-flash (text); gemini-2.5-flash-image (image, deprecates Oct 2026) |
 | Task queue | Celery | Latest |
 | Message broker | Redis | Latest |
 | File handling | openpyxl (Excel), Pillow (images) | Latest |
@@ -207,7 +207,7 @@ UsageRecord {
 ## 6. Constraints and assumptions
 
 1. V1 supports Meesho only — no other marketplace adapters
-2. Image generation uses Gemini Flash Image (not Imagen 4 — requires separate Vertex AI setup)
+2. Image generation uses `gemini-2.5-flash-image` on Vertex AI (image-to-image; Imagen 4 rejected — text-to-image only, cannot match exact product). Migration to Gemini 3.x image successor planned by Aug 2026 before Oct 2 deprecation.
 3. Main desktop app handles all user management, subscription billing, and UI
 4. AI API service handles only AI processing, usage tracking, and file management
 5. Maximum file upload size: 10 MB per file
