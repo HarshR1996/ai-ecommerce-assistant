@@ -73,7 +73,15 @@ MIME_MAP = {
     ".webp": "image/webp",
 }
 
-SHOT_TYPES = ["white_bg_main", "alternate_angle", "close_up", "lifestyle"]
+INFOGRAPHIC_CATEGORIES = {
+    "watch", "watches", "wrist watch", "chronograph",
+    "accessory", "accessories",
+    "electronic", "electronics",
+    "footwear", "shoe", "shoes", "sandal", "sandals", "boot", "boots", "sneaker", "sneakers",
+    "fashion", "clothing", "apparel",
+    "saree", "sarees", "kurti", "kurtis", "top", "tops",
+    "shirt", "shirts", "t-shirt", "t-shirts", "jean", "jeans", "trouser", "trousers", "legging", "leggings",
+}
 
 SHOT_PROMPTS: dict[str, str] = {
     "white_bg_main": """Generate a professional e-commerce product photograph.
@@ -109,6 +117,19 @@ SHOT_PROMPTS: dict[str, str] = {
 - Square format, 1024x1024 pixels
 - The product itself must be IDENTICAL in design, color, and details to the reference.
 - NO text, NO watermarks, NO logos overlays, NO people in the shot.""",
+    "infographic": """Generate a product infographic image for an e-commerce listing.
+- Show the SAME product from the reference images, centered on a pure white background
+- Add 4-5 clean visual callout labels around the product pointing to its key features
+  (e.g. for a watch: 'Water Resistant', 'Genuine Leather Strap', 'Chronograph Function', 'Day-Date Display')
+- Use a modern, clean design: thin leader lines from each label pointing to the relevant part of the product
+- Callout text inside small rounded pill/badge shapes with a subtle color (light grey or brand-complementary)
+- Font must be clear and legible (sans-serif style, dark text on light background)
+- Labels should be distributed on the left and right sides of the product
+- Callout text must match the product features described below — do not invent features
+- Square format, 1024x1024 pixels
+- Background: pure white (#FFFFFF)
+- NO decorative borders, NO watermarks, NO price text, NO promotional slogans
+- The product must EXACTLY match the reference images in color, design, and details""",
 }
 
 ANALYSIS_PROMPT = """Analyse the product shown in the reference images and return a detailed visual description as JSON.
@@ -130,6 +151,11 @@ Return JSON with these keys:
 }
 
 Return ONLY the JSON object. No prose before or after. No markdown code fences."""
+
+
+def _needs_infographic(product_type: str) -> bool:
+    pt = product_type.lower()
+    return any(kw in pt for kw in INFOGRAPHIC_CATEGORIES)
 
 
 # Module-level Vertex AI client (initialised in main())
@@ -404,12 +430,15 @@ def main() -> None:
     print(f"    Model        : {description.get('model_markings', 'none')}")
     print(f"    Style        : {description.get('design_style', '')}")
 
+    slot_3 = "infographic" if _needs_infographic(description.get("product_type", "")) else "close_up"
+    shot_types = ["white_bg_main", "alternate_angle", slot_3, "lifestyle"]
     print(f"\n[3] Pass 2: Image generation ({MODEL_IMAGE_GEN}) - chained for consistency...")
+    print(f"    Slot 3 type  : {slot_3} ({'infographic categories matched' if slot_3 == 'infographic' else 'close_up (no infographic for this category)'})")
     image_1_bytes: bytes | None = None
     summary: list[tuple[str, Path, float, list[str]]] = []
 
-    for slot_idx, shot_type in enumerate(SHOT_TYPES, start=1):
-        print(f"\n    [Slot {slot_idx}/{len(SHOT_TYPES)}] {shot_type}...")
+    for slot_idx, shot_type in enumerate(shot_types, start=1):
+        print(f"\n    [Slot {slot_idx}/{len(shot_types)}] {shot_type}...")
         t_slot = time.time()
         raw_bytes = _generate_image(
             references=references,
@@ -423,9 +452,8 @@ def main() -> None:
         if slot_idx == 1:
             image_1_bytes = raw_bytes
 
-        validation = _validate_image(
-            jpg_bytes, expect_white_bg=(shot_type != "lifestyle")
-        )
+        expect_white = shot_type in ("white_bg_main", "alternate_angle", "infographic")
+        validation = _validate_image(jpg_bytes, expect_white_bg=expect_white)
         out_path = output_dir / f"slot_{slot_idx}_{shot_type}.jpg"
         out_path.write_bytes(jpg_bytes)
 
@@ -441,7 +469,7 @@ def main() -> None:
         flag = "OK" if not warns else f"{len(warns)} warning(s)"
         print(f"    - {shot:<18} {size_mb:>5.2f} MB  {flag}")
 
-    estimated_cost = 0.001 + (len(SHOT_TYPES) * 0.039)
+    estimated_cost = 0.001 + (len(shot_types) * 0.039)
     print(f"\n    Estimated API cost: ~${estimated_cost:.3f} (~Rs.{estimated_cost * 83:.2f})")
     print(f"    Done.\n")
 
