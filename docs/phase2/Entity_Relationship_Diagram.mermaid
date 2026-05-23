@@ -87,7 +87,7 @@ erDiagram
     api_cost_log {
         UUID id PK
         UUID task_id FK
-        VARCHAR model "gemini-2.5-flash or flash-image"
+        VARCHAR model "gemini-2.5-flash or imagen-4.0-generate-001"
         VARCHAR call_type "listing_gen image_analysis image_gen image_retry"
         ENUM mode "standard | batch"
         INT tokens_input

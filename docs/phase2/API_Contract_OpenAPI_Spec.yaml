@@ -408,7 +408,7 @@ components:
               type: string
               enum: [connected, disconnected]
               example: "connected"
-            gemini_api:
+            vertex_ai:
               type: string
               enum: [reachable, unreachable]
               example: "reachable"
@@ -841,7 +841,7 @@ paths:
                       tokens_used_output: 5160
                       cost_usd: 0.157
                       cost_inr: 13.09
-                      model_used: "gemini-2.5-flash-image"
+                      model_used: "imagen-4.0-generate-001"
                       processing_time_seconds: 48.2
         '404':
           description: Task not found
@@ -958,7 +958,7 @@ paths:
       summary: Health check
       description: |
         Returns service health status. No authentication required.
-        Reports Redis connectivity, Gemini API reachability, disk usage, 
+        Reports Redis connectivity, Vertex AI reachability, disk usage,
         and queue status.
       operationId: healthCheck
       security: []

@@ -75,14 +75,15 @@ Automatically fills empty Meesho Excel templates with AI-generated product listi
 | Template from wrong platform | Return error: "This doesn't appear to be a Meesho template" |
 | Brand name visible in image | Detect and use, but warn seller to verify brand approval |
 
-### Gemini API configuration
+### Vertex AI configuration
 
 ```python
-model = "gemini-2.5-flash"
+model = "gemini-2.5-flash"   # accessed via Vertex AI backend
 temperature = 0.2
 max_output_tokens = 1500  # text-only input
 max_output_tokens = 2500  # image input (higher for safety)
 method = "prompt-based JSON"  # NOT schema method
+# client = genai.Client(vertexai=True, project=..., location=...)
 ```
 
 ---
@@ -180,13 +181,13 @@ Stage 5: Output
 | User requests regeneration | Re-run generation for specific image slot with slight prompt variation |
 | Fashion product without model | Generate flat-lay style on white background |
 
-### Gemini API configuration
+### Vertex AI configuration
 
 ```python
-model = "gemini-2.5-flash-image"
-response_modalities = ["TEXT", "IMAGE"]
-image_config = {"aspect_ratio": "1:1"}
-# No temperature setting for image generation
+model = "imagen-4.0-generate-001"  # replaces deprecated gemini-2.5-flash-image (Oct 2026)
+# Uses Vertex AI Imagen API (vertexai.preview.vision_models), NOT generate_content
+# from vertexai.preview.vision_models import ImageGenerationModel
+image_config = {"aspect_ratio": "1:1", "number_of_images": 1}
 ```
 
 ---

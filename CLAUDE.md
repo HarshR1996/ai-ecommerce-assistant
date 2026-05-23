@@ -36,7 +36,7 @@ All research and design documents are in [docs/](docs/).
 | Database | PostgreSQL 16 |
 | Excel I/O | openpyxl |
 | Image Processing | Pillow, pytesseract |
-| AI | google-genai SDK (Gemini) |
+| AI | google-genai SDK (Gemini via Vertex AI) |
 | Infrastructure | Docker + Docker Compose |
 
 ---
@@ -51,6 +51,9 @@ All research and design documents are in [docs/](docs/).
 ---
 
 ## Key Decisions
+
+**AI backend — Vertex AI (not AI Studio)**
+Client uses `genai.Client(vertexai=True, project=..., location=...)`. Auth is via Application Default Credentials (ADC) — no API key in code or env. Locally: `gcloud auth application-default login`. In production (GCE/Cloud Run/GKE): instance service account is ADC automatically. IAM role required: `roles/aiplatform.user`.
 
 **Gemini output format — prompt-based JSON only**
 Never use the SDK's schema/structured-output method. All JSON is extracted from free-text responses using prompt instructions. This avoids schema rigidity and keeps prompts portable.
@@ -75,7 +78,7 @@ Tiers gate the monthly product quota, not a hard "unlimited" flag. Overage is al
 | Model | Use Case | Temperature | Notes |
 |-------|----------|-------------|-------|
 | `gemini-2.5-flash` | Text generation, attribute filling, analysis | 0.2–0.3 | Primary model for all Excel column generation |
-| `gemini-2.5-flash-image` | Product image generation | — | $0.039/image. **Deprecated Oct 2026** — plan migration to Imagen 4 Fast |
+| `gemini-2.5-flash-image` | Product image generation | — | $0.039/image. **Deprecated Oct 2026.** Vertex AI replacement: Imagen 4 (`imagen-4.0-generate-001`). Uses Vertex AI Imagen API (not `generate_content`) — see Phase 3 Task 3 POC. |
 
 ---
 
@@ -137,7 +140,8 @@ Run these in sequence — each POC validates a dependency for the next.
 ## Environment Variables
 
 ```env
-GEMINI_API_KEY=          # Google AI Studio key
+GOOGLE_CLOUD_PROJECT=    # GCP project ID for Vertex AI
+VERTEX_AI_LOCATION=      # Vertex AI region (default: us-central1)
 DATABASE_URL=            # postgres://user:pass@host:5432/dbname
 REDIS_URL=               # redis://host:6379/0
 JWT_SECRET_KEY=          # Shared HS256 secret with partner app

@@ -39,7 +39,7 @@
 
 1. **V1 platform:** Meesho only (simplest templates, least competition, growing market)
 2. **Architecture:** Plugin-style marketplace adapters (Meesho first, Amazon/Flipkart/Shopify later)
-3. **AI model:** gemini-2.5-flash for text, gemini-2.5-flash-image for images
+3. **AI model:** gemini-2.5-flash for text (Vertex AI); Imagen 4 (`imagen-4.0-generate-001`) for images — replaces deprecated `gemini-2.5-flash-image`
 4. **JSON method:** Prompt-based only (schema method unreliable for custom column names)
 5. **Cost per product:** ₹13.18 (listing + 4 images) — images are 99.5% of cost
 6. **Deployment:** Standalone REST API microservice, Docker-based

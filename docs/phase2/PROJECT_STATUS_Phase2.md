@@ -57,7 +57,7 @@
 
 | Discovery | Impact | Action |
 |-----------|--------|--------|
-| gemini-2.5-flash-image deprecated Oct 2, 2026 | V1 launches Sep 2026 — only 1 month before shutdown | Plan Imagen 4 Fast migration ($0.02/img, 49% cheaper) as immediate V2 task |
+| gemini-2.5-flash-image deprecated Oct 2, 2026 | ~~V1 launches Sep 2026 — only 1 month before shutdown~~ | **RESOLVED:** Migrated to Vertex AI. Image generation uses Imagen 4 ($0.02/img Fast, $0.04/img Standard — 49% cheaper). Text generation unaffected (same model name, Vertex AI backend). |
 | Phase 1 pricing tiers lose money at full utilization | Standard ₹999 loses ₹631/user, Pro ₹2,499 loses ₹5,651/user | Restructured pricing: higher prices, lower quotas, overage charges |
 | Real Meesho template has 67 columns, 701 validations | Column names differ from Phase 1 assumptions, data starts at Row 5 not Row 2 | Parser must be fully dynamic, read dropdowns from Validation Sheet |
 | Batch API gives 50% off image generation | Per-product cost drops from ₹13.22 to ₹6.61 | Built dual-mode into architecture from day one |
@@ -152,7 +152,7 @@
 
 | Risk | Phase 1 status | Phase 2 update |
 |------|---------------|----------------|
-| Gemini API pricing increases | Medium probability | CONFIRMED: gemini-2.5-flash-image deprecated Oct 2026. Migration needed. |
+| Gemini API pricing increases | Medium probability | **RESOLVED:** Migrated to Vertex AI. Imagen 4 Fast at $0.02/image (49% cheaper than flash-image). Text calls unaffected. |
 | Image quality inconsistency | Medium probability | MITIGATED: Chained generation + multi-reference + validation pipeline |
 | Meesho CSV template format changes | Low probability | MITIGATED: Dynamic parser reads column headers, not hardcoded |
 | JSON output reliability drops | Low probability | MITIGATED: Prompt method locked, retry logic designed |

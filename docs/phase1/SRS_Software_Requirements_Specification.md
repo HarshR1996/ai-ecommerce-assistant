@@ -23,7 +23,7 @@ Desktop App (Partner) ←→ [HTTPS/REST] ←→ AI API Service (You) ←→ Gem
 |-------|-----------|---------|
 | Language | Python | 3.11+ |
 | Web framework | FastAPI | Latest |
-| AI provider | Google Gemini API | gemini-2.5-flash, gemini-2.5-flash-image |
+| AI provider | Google Vertex AI (Gemini + Imagen) | gemini-2.5-flash; imagen-4.0-generate-001 |
 | Task queue | Celery | Latest |
 | Message broker | Redis | Latest |
 | File handling | openpyxl (Excel), Pillow (images) | Latest |
@@ -135,7 +135,7 @@ Desktop App (Partner) ←→ [HTTPS/REST] ←→ AI API Service (You) ←→ Gem
 | NFR-11 | All API communication SHALL use HTTPS |
 | NFR-12 | Uploaded files SHALL be scanned for malware/invalid formats before processing |
 | NFR-13 | Generated files SHALL be stored temporarily and auto-deleted after 24 hours |
-| NFR-14 | Gemini API key SHALL be stored as environment variable, never in code |
+| NFR-14 | GCP credentials SHALL use Application Default Credentials (ADC); no API key stored in code or env vars. IAM role roles/aiplatform.user required. |
 | NFR-15 | Rate limiting SHALL be enforced per user (based on subscription tier) |
 
 ### 3.4 Scalability
