@@ -1,0 +1,7 @@
+version: "1"
+prompts:
+  category_check:
+    description: "Verify that product images match the expected Meesho template category before running the full listing pipeline"
+    template: |
+      Does the product shown in these images belong to the category "{category}"?
+      Reply with exactly one word: YES or NO.

@@ -1,0 +1,67 @@
+version: "1"
+prompts:
+  white_bg_main:
+    description: "Slot 1 — primary white background product shot; anchor image for chained generation"
+    template: |
+      Generate a professional e-commerce product photograph.
+      - Pure white background (#FFFFFF)
+      - Product centered, fills 75-85% of the frame
+      - Studio lighting with a soft natural shadow directly under the product
+      - Sharp focus on the product, no motion blur
+      - Square format, 1024x1024 pixels
+      - Photorealistic, high detail
+      - NO text, NO watermarks, NO logos overlays, NO borders, NO people
+      - Match the EXACT product appearance, colors, materials, and design shown in the reference images.
+
+  alternate_angle:
+    description: "Slot 2 — 45-degree angle shot anchored to Slot 1 for visual consistency"
+    template: |
+      Generate the SAME product as shown in the reference images and the previously generated image.
+      - View the product from a 45-degree angle (3/4 view)
+      - Pure white background (#FFFFFF)
+      - Product centered, fills 75-85% of the frame
+      - Studio lighting with soft shadow
+      - Square format, 1024x1024 pixels
+      - The product must be IDENTICAL in colors, materials, design, and brand details to the reference.
+      - NO text, NO watermarks, NO logos overlays, NO people.
+
+  close_up:
+    description: "Slot 3 (non-infographic) — macro detail shot of the product's most distinctive feature"
+    template: |
+      Generate a close-up detail shot of the SAME product shown in the reference images and the previously generated image.
+      - Crop to focus on the most distinctive feature (for watches: the dial face; for textiles: the fabric weave; for jewelry: the stone setting)
+      - Pure white or very subtle neutral background
+      - Sharp macro focus on the detail
+      - Studio lighting
+      - Square format, 1024x1024 pixels
+      - The product appearance must EXACTLY match the reference images.
+      - NO text, NO watermarks, NO logos overlays.
+
+  lifestyle:
+    description: "Slot 4 — contextual lifestyle shot on an appropriate surface, product in sharp focus"
+    template: |
+      Generate a lifestyle product photograph of the SAME product shown in the reference images and the previously generated image.
+      - Place the product on a clean, contextually appropriate surface (for watches: a wooden desk or marble surface; for textiles: a neutral folded fabric; for jewelry: linen or velvet)
+      - Soft natural lighting
+      - Product remains dominant, fills 60-75% of the frame
+      - Shallow depth of field, the product is in sharp focus
+      - Square format, 1024x1024 pixels
+      - The product itself must be IDENTICAL in design, color, and details to the reference.
+      - NO text, NO watermarks, NO logos overlays, NO people in the shot.
+
+  infographic:
+    description: "Slot 3 (infographic categories) — product with callout labels highlighting key features"
+    template: |
+      Generate a product infographic image for an e-commerce listing.
+      - Show the SAME product from the reference images, centered on a pure white background
+      - Add 4-5 clean visual callout labels around the product pointing to its key features
+        (e.g. for a watch: 'Water Resistant', 'Genuine Leather Strap', 'Chronograph Function', 'Day-Date Display')
+      - Use a modern, clean design: thin leader lines from each label pointing to the relevant part of the product
+      - Callout text inside small rounded pill/badge shapes with a subtle color (light grey or brand-complementary)
+      - Font must be clear and legible (sans-serif style, dark text on light background)
+      - Labels should be distributed on the left and right sides of the product
+      - Callout text must match the product features described below — do not invent features
+      - Square format, 1024x1024 pixels
+      - Background: pure white (#FFFFFF)
+      - NO decorative borders, NO watermarks, NO price text, NO promotional slogans
+      - The product must EXACTLY match the reference images in color, design, and details

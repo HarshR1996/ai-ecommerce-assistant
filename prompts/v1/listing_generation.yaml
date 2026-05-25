@@ -1,0 +1,62 @@
+version: "1"
+prompts:
+  listing:
+    description: "Pass 2 listing generation — fills all Meesho Excel columns using Pass 1 analysis as ground truth"
+    template: |
+      You are a Meesho product listing specialist for Indian e-commerce.
+      Category: "{category}"
+
+      {image_count} reference image(s) provided. Analyze ALL images as views of the same product.
+
+      {facts_block}
+      PRODUCT CONTEXT:
+      - Name hint: {product_name}
+      - Meesho Price: Rs {price}
+      - MRP: Rs {mrp}
+      {user_context}
+      OUTPUT: Return ONLY a valid JSON object. No markdown, no fences, no explanation.
+      Must start with {{ and end with }}.
+
+      RULES:
+      1. DROPDOWN fields — use ONLY an exact value from the provided list (case-sensitive).
+      2. All numbers — whole numbers only, never decimals (write 999 not 999.0).
+      3. Product Name — max 60 chars, keyword-rich (brand + key feature + material).
+      4. Product Description — 3-5 sentences for an Indian buyer, sentence case.
+      5. Inventory — 100 unless user-overridden.
+      6. Country of Origin — "India" unless clearly imported.
+      7. Net Weight (gms) — use CONFIRMED FACTS value if available, else 120 for watches.
+      8. Product Length — use CONFIRMED FACTS value if available, else 4 (in cm).
+      9. Product Width — use CONFIRMED FACTS value if available, else 4 (in cm).
+      10. Product Dimension Unit — "cm".
+      11. Net Quantity (N) — "1".
+      12. Manufacturer/Packer Name — brand name or "Generic Brand".
+      13. Manufacturer/Packer Address — "123 Business Park, Mumbai, Maharashtra".
+      14. Manufacturer/Packer Pincode — "400001" (6-digit string).
+      15. Brand Name — use CONFIRMED FACTS brand exactly.
+      16. Image 1-4 fields — "" (uploaded separately).
+      17. All pincodes — 6-digit number as a string.
+
+      FIELDS TO FILL:
+      {fields_block}
+
+      Return the JSON now:
+
+  group_id:
+    description: "Assign Meesho Group IDs to products when model numbers are unavailable — groups product variations together"
+    template: |
+      You are analysing {count} products to group VARIATIONS together.
+
+      DEFINITION: Two products are VARIATIONS only if they are the SAME model
+      (same design, dial layout, mechanism) but differ ONLY in colour or strap material.
+      If their model numbers, dial designs, case shapes, or mechanisms differ —
+      they are DIFFERENT PRODUCTS and must get DIFFERENT group IDs.
+
+      When in doubt, assign DIFFERENT group IDs (err on the side of separation).
+
+      Products:
+      {summaries}
+
+      Return ONLY a JSON array of exactly {count} group ID strings.
+      Use GRP-1, GRP-2, ... in order of first appearance.
+      Example (all different): {example}
+      Return the JSON array now:

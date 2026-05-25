@@ -29,6 +29,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from prompts.loader import render as _render_prompt
+
 # ---------------------------------------------------------------------------
 # Dependency check
 # ---------------------------------------------------------------------------
@@ -83,74 +86,12 @@ INFOGRAPHIC_CATEGORIES = {
     "shirt", "shirts", "t-shirt", "t-shirts", "jean", "jeans", "trouser", "trousers", "legging", "leggings",
 }
 
-SHOT_PROMPTS: dict[str, str] = {
-    "white_bg_main": """Generate a professional e-commerce product photograph.
-- Pure white background (#FFFFFF)
-- Product centered, fills 75-85% of the frame
-- Studio lighting with a soft natural shadow directly under the product
-- Sharp focus on the product, no motion blur
-- Square format, 1024x1024 pixels
-- Photorealistic, high detail
-- NO text, NO watermarks, NO logos overlays, NO borders, NO people
-- Match the EXACT product appearance, colors, materials, and design shown in the reference images.""",
-    "alternate_angle": """Generate the SAME product as shown in the reference images and the previously generated image.
-- View the product from a 45-degree angle (3/4 view)
-- Pure white background (#FFFFFF)
-- Product centered, fills 75-85% of the frame
-- Studio lighting with soft shadow
-- Square format, 1024x1024 pixels
-- The product must be IDENTICAL in colors, materials, design, and brand details to the reference.
-- NO text, NO watermarks, NO logos overlays, NO people.""",
-    "close_up": """Generate a close-up detail shot of the SAME product shown in the reference images and the previously generated image.
-- Crop to focus on the most distinctive feature (for watches: the dial face; for textiles: the fabric weave; for jewelry: the stone setting)
-- Pure white or very subtle neutral background
-- Sharp macro focus on the detail
-- Studio lighting
-- Square format, 1024x1024 pixels
-- The product appearance must EXACTLY match the reference images.
-- NO text, NO watermarks, NO logos overlays.""",
-    "lifestyle": """Generate a lifestyle product photograph of the SAME product shown in the reference images and the previously generated image.
-- Place the product on a clean, contextually appropriate surface (for watches: a wooden desk or marble surface; for textiles: a neutral folded fabric; for jewelry: linen or velvet)
-- Soft natural lighting
-- Product remains dominant, fills 60-75% of the frame
-- Shallow depth of field, the product is in sharp focus
-- Square format, 1024x1024 pixels
-- The product itself must be IDENTICAL in design, color, and details to the reference.
-- NO text, NO watermarks, NO logos overlays, NO people in the shot.""",
-    "infographic": """Generate a product infographic image for an e-commerce listing.
-- Show the SAME product from the reference images, centered on a pure white background
-- Add 4-5 clean visual callout labels around the product pointing to its key features
-  (e.g. for a watch: 'Water Resistant', 'Genuine Leather Strap', 'Chronograph Function', 'Day-Date Display')
-- Use a modern, clean design: thin leader lines from each label pointing to the relevant part of the product
-- Callout text inside small rounded pill/badge shapes with a subtle color (light grey or brand-complementary)
-- Font must be clear and legible (sans-serif style, dark text on light background)
-- Labels should be distributed on the left and right sides of the product
-- Callout text must match the product features described below — do not invent features
-- Square format, 1024x1024 pixels
-- Background: pure white (#FFFFFF)
-- NO decorative borders, NO watermarks, NO price text, NO promotional slogans
-- The product must EXACTLY match the reference images in color, design, and details""",
-}
+def _get_shot_prompt(shot_type: str) -> str:
+    return _render_prompt("shot_prompts", shot_type)
 
-ANALYSIS_PROMPT = """Analyse the product shown in the reference images and return a detailed visual description as JSON.
 
-The description will be used to regenerate this exact product in new e-commerce listing photos, so be PRECISE about every visible detail. Look at all reference images together — they show the same product from different angles.
-
-Return JSON with these keys:
-{
-  "product_type": "specific category, e.g. 'analog chronograph wrist watch'",
-  "primary_colors": ["main color 1", "main color 2"],
-  "accent_colors": ["accent color 1", ...],
-  "materials": ["material 1", "material 2", ...],
-  "shape": "geometric description, e.g. 'round 42mm dial, rectangular case'",
-  "distinctive_features": ["feature 1", "feature 2", ...],
-  "brand_markings": "exact visible brand name/logo text, or 'none'",
-  "model_markings": "exact visible model number/text, or 'none'",
-  "design_style": "e.g. 'minimal sport', 'classic dressy', 'rugged outdoor'",
-  "overall_description": "1-2 sentences capturing the product's appearance"
-}
-
-Return ONLY the JSON object. No prose before or after. No markdown code fences."""
+def _get_analysis_prompt() -> str:
+    return _render_prompt("image_analysis", "analysis")
 
 
 def _needs_infographic(product_type: str) -> bool:
@@ -171,7 +112,7 @@ def _analyze_for_image_gen(images: list[tuple[bytes, str]]) -> dict:
         genai_types.Part.from_bytes(data=img_bytes, mime_type=mime)
         for img_bytes, mime in images
     ]
-    contents.append(genai_types.Part.from_text(text=ANALYSIS_PROMPT))
+    contents.append(genai_types.Part.from_text(text=_get_analysis_prompt()))
 
     raw = _call_text_with_retry(
         model=MODEL_ANALYSIS,
@@ -444,7 +385,7 @@ def main() -> None:
             references=references,
             prior_generated=image_1_bytes,
             description=description,
-            shot_prompt=SHOT_PROMPTS[shot_type],
+            shot_prompt=_get_shot_prompt(shot_type),
         )
         jpg_bytes = _post_process(raw_bytes)
         elapsed = time.time() - t_slot

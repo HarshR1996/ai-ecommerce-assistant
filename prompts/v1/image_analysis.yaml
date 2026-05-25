@@ -1,0 +1,24 @@
+version: "1"
+prompts:
+  analysis:
+    description: "Pass 1 visual analysis for image pipeline — produces a structured product description used as anchor for chained image generation"
+    template: |
+      Analyse the product shown in the reference images and return a detailed visual description as JSON.
+
+      The description will be used to regenerate this exact product in new e-commerce listing photos, so be PRECISE about every visible detail. Look at all reference images together — they show the same product from different angles.
+
+      Return JSON with these keys:
+      {{
+        "product_type": "specific category, e.g. 'analog chronograph wrist watch'",
+        "primary_colors": ["main color 1", "main color 2"],
+        "accent_colors": ["accent color 1", ...],
+        "materials": ["material 1", "material 2", ...],
+        "shape": "geometric description, e.g. 'round 42mm dial, rectangular case'",
+        "distinctive_features": ["feature 1", "feature 2", ...],
+        "brand_markings": "exact visible brand name/logo text, or 'none'",
+        "model_markings": "exact visible model number/text, or 'none'",
+        "design_style": "e.g. 'minimal sport', 'classic dressy', 'rugged outdoor'",
+        "overall_description": "1-2 sentences capturing the product's appearance"
+      }}
+
+      Return ONLY the JSON object. No prose before or after. No markdown code fences.

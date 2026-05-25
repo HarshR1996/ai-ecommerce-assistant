@@ -1,0 +1,38 @@
+version: "1"
+prompts:
+  analysis:
+    description: "Pass 1 structured image analysis for CSV pipeline — extracts verifiable facts from product photos"
+    template: |
+      You are a product analyst for Indian e-commerce. Your task is to extract ONLY
+      observable, verifiable facts from the product image(s). This is a {category}.
+
+      Read every image carefully including watch face, case back, strap, packaging, and any labels.
+
+      Return a JSON object with exactly these keys. Set a value to null if it is NOT
+      clearly visible or readable in the images — do NOT guess or estimate.
+
+      {{
+        "model_number": "<exact model number printed on product/packaging, or null>",
+        "brand": "<brand name exactly as printed, or null>",
+        "dial_color": "<primary dial/face color, or null>",
+        "dial_design": "<description of dial layout e.g. Multi Sub-dial Chronograph, or null>",
+        "case_shape": "<Round | Square | Oval | Rectangular | other, or null>",
+        "case_material": "<e.g. Stainless Steel, Alloy, Plastic, or null>",
+        "strap_color": "<strap/bracelet color, or null>",
+        "strap_material": "<e.g. Leather, Stainless Steel, Silicone, or null>",
+        "display_type": "<Analog | Digital | Analog-Digital, or null>",
+        "mechanism": "<Quartz | Automatic | Manual | Solar, or null>",
+        "water_resistance": "<e.g. 3ATM, 5ATM, 50M — only if printed; null otherwise>",
+        "net_weight_grams": "<integer grams if printed on packaging; null otherwise>",
+        "product_length_cm": "<decimal cm if printed on packaging; null otherwise>",
+        "product_width_cm": "<decimal cm if printed on packaging; null otherwise>",
+        "distinguishing_features": ["<feature 1>", "<feature 2>"],
+        "all_visible_text": ["<every word/number readable in ANY image>"],
+        "confidence": "<one sentence: what you read vs what you estimated>"
+      }}
+
+      CRITICAL RULES:
+      - model_number is the HIGHEST priority — read it character by character from the product
+      - all_visible_text must include EVERYTHING legible: brand, model, numbers, labels, markings
+      - null means not visible. Never put a guessed value where null belongs.
+      - Return ONLY the JSON object. No markdown, no explanation.

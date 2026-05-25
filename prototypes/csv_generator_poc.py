@@ -39,6 +39,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from prompts.loader import render as _render_prompt
+
 # ---------------------------------------------------------------------------
 # Dependency check
 # ---------------------------------------------------------------------------
@@ -270,39 +273,7 @@ def _sanitize_dropdowns(
 # ---------------------------------------------------------------------------
 
 def _build_analysis_prompt(template_category: str) -> str:
-    return f"""You are a product analyst for Indian e-commerce. Your task is to extract ONLY
-observable, verifiable facts from the product image(s). This is a {template_category}.
-
-Read every image carefully including watch face, case back, strap, packaging, and any labels.
-
-Return a JSON object with exactly these keys. Set a value to null if it is NOT
-clearly visible or readable in the images — do NOT guess or estimate.
-
-{{
-  "model_number": "<exact model number printed on product/packaging, or null>",
-  "brand": "<brand name exactly as printed, or null>",
-  "dial_color": "<primary dial/face color, or null>",
-  "dial_design": "<description of dial layout e.g. Multi Sub-dial Chronograph, or null>",
-  "case_shape": "<Round | Square | Oval | Rectangular | other, or null>",
-  "case_material": "<e.g. Stainless Steel, Alloy, Plastic, or null>",
-  "strap_color": "<strap/bracelet color, or null>",
-  "strap_material": "<e.g. Leather, Stainless Steel, Silicone, or null>",
-  "display_type": "<Analog | Digital | Analog-Digital, or null>",
-  "mechanism": "<Quartz | Automatic | Manual | Solar, or null>",
-  "water_resistance": "<e.g. 3ATM, 5ATM, 50M — only if printed; null otherwise>",
-  "net_weight_grams": "<integer grams if printed on packaging; null otherwise>",
-  "product_length_cm": "<decimal cm if printed on packaging; null otherwise>",
-  "product_width_cm": "<decimal cm if printed on packaging; null otherwise>",
-  "distinguishing_features": ["<feature 1>", "<feature 2>"],
-  "all_visible_text": ["<every word/number readable in ANY image>"],
-  "confidence": "<one sentence: what you read vs what you estimated>"
-}}
-
-CRITICAL RULES:
-- model_number is the HIGHEST priority — read it character by character from the product
-- all_visible_text must include EVERYTHING legible: brand, model, numbers, labels, markings
-- null means not visible. Never put a guessed value where null belongs.
-- Return ONLY the JSON object. No markdown, no explanation."""
+    return _render_prompt("product_analysis", "analysis", category=template_category)
 
 
 def _analyze_product(
@@ -415,43 +386,17 @@ def _build_listing_prompt(
         if facts_lines else ""
     )
 
-    return f"""You are a Meesho product listing specialist for Indian e-commerce.
-Category: "{template_category}"
-
-{image_count} reference image(s) provided. Analyze ALL images as views of the same product.
-
-{facts_block}
-PRODUCT CONTEXT:
-- Name hint: {product_name}
-- Meesho Price: Rs {price}
-- MRP: Rs {mrp}
-{user_context}
-OUTPUT: Return ONLY a valid JSON object. No markdown, no fences, no explanation.
-Must start with {{ and end with }}.
-
-RULES:
-1. DROPDOWN fields — use ONLY an exact value from the provided list (case-sensitive).
-2. All numbers — whole numbers only, never decimals (write 999 not 999.0).
-3. Product Name — max 60 chars, keyword-rich (brand + key feature + material).
-4. Product Description — 3-5 sentences for an Indian buyer, sentence case.
-5. Inventory — 100 unless user-overridden.
-6. Country of Origin — "India" unless clearly imported.
-7. Net Weight (gms) — use CONFIRMED FACTS value if available, else 120 for watches.
-8. Product Length — use CONFIRMED FACTS value if available, else 4 (in cm).
-9. Product Width — use CONFIRMED FACTS value if available, else 4 (in cm).
-10. Product Dimension Unit — "cm".
-11. Net Quantity (N) — "1".
-12. Manufacturer/Packer Name — brand name or "Generic Brand".
-13. Manufacturer/Packer Address — "123 Business Park, Mumbai, Maharashtra".
-14. Manufacturer/Packer Pincode — "400001" (6-digit string).
-15. Brand Name — use CONFIRMED FACTS brand exactly.
-16. Image 1-4 fields — "" (uploaded separately).
-17. All pincodes — 6-digit number as a string.
-
-FIELDS TO FILL:
-{fields_block}
-
-Return the JSON now:"""
+    return _render_prompt(
+        "listing_generation", "listing",
+        category=template_category,
+        image_count=image_count,
+        facts_block=facts_block,
+        product_name=product_name,
+        price=price,
+        mrp=mrp,
+        user_context=user_context,
+        fields_block=fields_block,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -459,10 +404,7 @@ Return the JSON now:"""
 # ---------------------------------------------------------------------------
 
 def _build_category_check_prompt(template_category: str) -> str:
-    return (
-        f'Does the product shown in these images belong to the category "{template_category}"?\n'
-        "Reply with exactly one word: YES or NO."
-    )
+    return _render_prompt("category_check", "category_check", category=template_category)
 
 
 # ---------------------------------------------------------------------------
@@ -657,18 +599,11 @@ def _assign_group_ids_smart(products: list[dict]) -> None:
             f"  Visible text: {a.get('all_visible_text', [])}"
         )
 
-    prompt = (
-        f"You are analysing {len(products)} products to group VARIATIONS together.\n\n"
-        "DEFINITION: Two products are VARIATIONS only if they are the SAME model "
-        "(same design, dial layout, mechanism) but differ ONLY in colour or strap material.\n"
-        "If their model numbers, dial designs, case shapes, or mechanisms differ — "
-        "they are DIFFERENT PRODUCTS and must get DIFFERENT group IDs.\n\n"
-        "When in doubt, assign DIFFERENT group IDs (err on the side of separation).\n\n"
-        "Products:\n" + "\n\n".join(summaries) + "\n\n"
-        f"Return ONLY a JSON array of exactly {len(products)} group ID strings.\n"
-        "Use GRP-1, GRP-2, ... in order of first appearance.\n"
-        f"Example (all different): {json.dumps([f'GRP-{i}' for i in range(1, len(products)+1)])}\n"
-        "Return the JSON array now:"
+    prompt = _render_prompt(
+        "listing_generation", "group_id",
+        count=len(products),
+        summaries="\n\n".join(summaries),
+        example=json.dumps([f"GRP-{i}" for i in range(1, len(products) + 1)]),
     )
 
     client = _gemini_client
