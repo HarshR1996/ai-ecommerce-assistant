@@ -1,25 +1,17 @@
 """
-Phase 3 - Task 6: Batch API POC
+Phase 3 - Task 6: Batch API POC — Image Generation
 
-Tests Vertex AI Gemini Batch API for Budget mode (50% cheaper than standard).
-Submits a JSONL file to GCS, submits a batch prediction job, polls until done,
-downloads and parses results.
+Validates whether gemini-2.5-flash-image supports Vertex AI Batch API (Budget mode).
+Budget mode = 50% cheaper, async (results in ~hours instead of seconds).
 
-Key unknowns this POC validates:
-  1. Does gemini-2.5-flash-image support Batch API?
-  2. What is the correct JSONL format for image generation requests?
-  3. Realistic turnaround time for small batch jobs?
-  4. Does output contain inline base64 image data or GCS URIs?
-
-Modes:
-    listing  — text generation batch (gemini-2.5-flash)
-    image    — image generation batch (gemini-2.5-flash-image)
-    both     — listing first, then image (default)
+What this POC tests:
+  1. Can gemini-2.5-flash-image be submitted as a Batch API job?
+  2. Does the output contain inline image data or GCS URIs?
+  3. How long does a 4-image batch job take end-to-end?
 
 Usage:
     python prototypes/batch_api_poc.py
-    python prototypes/batch_api_poc.py --mode listing
-    python prototypes/batch_api_poc.py --bucket my-other-bucket --mode image
+    python prototypes/batch_api_poc.py --bucket my-other-bucket
 
 Requires:
     .env with GCP_BATCH_PROJECT, GCP_BATCH_CREDENTIALS, GCS_BATCH_BUCKET
@@ -64,11 +56,10 @@ if _missing:
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-MODEL_LISTING = "gemini-2.5-flash"
 MODEL_IMAGE = "gemini-2.5-flash-image"
 
 POLL_INTERVAL_SEC = 30
-POLL_TIMEOUT_SEC = 30 * 60  # 30 minutes max for POC
+POLL_TIMEOUT_SEC = 30 * 60  # 30 minutes
 
 MIME_MAP = {
     ".jpg": "image/jpeg",
@@ -77,38 +68,13 @@ MIME_MAP = {
     ".webp": "image/webp",
 }
 
-# ---------------------------------------------------------------------------
-# 3 simple listing requests for the batch test
-# ---------------------------------------------------------------------------
-LISTING_REQUESTS = [
-    {
-        "id": "silver_watch",
-        "prompt": (
-            "Generate a Meesho product listing JSON for a silver analog wristwatch "
-            "with genuine leather strap, chronograph function, and water resistance. "
-            "Output ONLY valid JSON with keys: product_name, description (max 200 chars), "
-            "key_features (list of 3 strings), target_audience."
-        ),
-    },
-    {
-        "id": "blue_tshirt",
-        "prompt": (
-            "Generate a Meesho product listing JSON for a blue round-neck cotton t-shirt for men, "
-            "available in sizes S to XXL. "
-            "Output ONLY valid JSON with keys: product_name, description (max 200 chars), "
-            "key_features (list of 3 strings), target_audience."
-        ),
-    },
-    {
-        "id": "red_mug",
-        "prompt": (
-            "Generate a Meesho product listing JSON for a red ceramic coffee mug with handle, "
-            "350ml capacity, microwave-safe. "
-            "Output ONLY valid JSON with keys: product_name, description (max 200 chars), "
-            "key_features (list of 3 strings), target_audience."
-        ),
-    },
-]
+IMAGE_PROMPT = (
+    "Generate a professional e-commerce product photograph of this EXACT item. "
+    "Requirements: pure white background (#FFFFFF), product centered and filling 80% of frame, "
+    "no shadows, no text, no watermarks, no borders. "
+    "Match the exact product colors, design, and details from the reference images. "
+    "Square 1024x1024 format."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +91,7 @@ def _load_env() -> tuple[str, str, str]:
         print("ERROR: GCP_BATCH_PROJECT not set in .env")
         sys.exit(1)
     if not key_file or not Path(key_file).exists():
-        print(f"ERROR: GCP_BATCH_CREDENTIALS not set or file not found: {key_file!r}")
+        print(f"ERROR: GCP_BATCH_CREDENTIALS not found: {key_file!r}")
         sys.exit(1)
 
     return project, location, key_file
@@ -160,159 +126,12 @@ def _upload_jsonl(gcs_client: gcs.Client, bucket_name: str, blob_name: str, rows
 
 def _list_output_blobs(gcs_client: gcs.Client, bucket_name: str, prefix: str) -> list:
     bucket = gcs_client.bucket(bucket_name)
-    return list(bucket.list_blobs(prefix=prefix.replace(f"gs://{bucket_name}/", "")))
-
-
-def _download_blob_text(blob) -> str:
-    return blob.download_as_text()
+    clean_prefix = prefix.replace(f"gs://{bucket_name}/", "")
+    return list(bucket.list_blobs(prefix=clean_prefix))
 
 
 # ---------------------------------------------------------------------------
-# Job helpers
-# ---------------------------------------------------------------------------
-
-def _submit_job(input_uri: str, output_prefix: str, model: str, display_name: str) -> BatchPredictionJob:
-    print(f"  Model  : {model}")
-    print(f"  Input  : {input_uri}")
-    print(f"  Output : {output_prefix}")
-
-    job = BatchPredictionJob.submit(
-        source_model=model,
-        input_dataset=input_uri,
-        output_uri_prefix=output_prefix,
-    )
-    print(f"  Job    : {job.name}")
-    return job
-
-
-def _poll_job(job: BatchPredictionJob) -> bool:
-    print(f"\n  Polling every {POLL_INTERVAL_SEC}s (timeout: {POLL_TIMEOUT_SEC // 60} min)...")
-    start = time.time()
-
-    while True:
-        elapsed = int(time.time() - start)
-        if elapsed > POLL_TIMEOUT_SEC:
-            print(f"  TIMEOUT after {POLL_TIMEOUT_SEC // 60} minutes. Job is still running.")
-            print(f"  Job name: {job.name}")
-            return False
-
-        job.refresh()
-        state = job.state.name if hasattr(job.state, "name") else str(job.state)
-        ts = datetime.now().strftime("%H:%M:%S")
-        print(f"  [{ts}] {state}  (elapsed: {elapsed}s)")
-
-        if "SUCCEEDED" in state:
-            return True
-        if any(x in state for x in ("FAILED", "CANCELLED", "ERROR")):
-            err = getattr(job, "error", None)
-            print(f"  Job ended with state: {state}")
-            if err:
-                print(f"  Error: {err}")
-            return False
-
-        time.sleep(POLL_INTERVAL_SEC)
-
-
-# ---------------------------------------------------------------------------
-# Listing batch
-# ---------------------------------------------------------------------------
-
-def _build_listing_rows() -> list[dict]:
-    rows = []
-    for req in LISTING_REQUESTS:
-        rows.append({
-            "request": {
-                "contents": [{"role": "user", "parts": [{"text": req["prompt"]}]}],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1024},
-            }
-        })
-    return rows
-
-
-def _parse_listing_results(raw_results: list[dict]) -> list[dict]:
-    parsed = []
-    for i, result in enumerate(raw_results):
-        req_id = LISTING_REQUESTS[i]["id"] if i < len(LISTING_REQUESTS) else f"item_{i}"
-        try:
-            text = result["response"]["candidates"][0]["content"]["parts"][0]["text"]
-            # Strip markdown code fences if present
-            clean = text.strip()
-            if "```" in clean:
-                segments = clean.split("```")
-                # Take the segment after the opening fence
-                for seg in segments[1:]:
-                    seg = seg.strip()
-                    if seg.startswith("json"):
-                        seg = seg[4:].strip()
-                    if seg:
-                        clean = seg
-                        break
-            # Extract first complete JSON object from the text
-            brace_start = clean.find("{")
-            if brace_start != -1:
-                clean = clean[brace_start:]
-            data = json.loads(clean.strip())
-            parsed.append({"id": req_id, "status": "ok", "data": data})
-            print(f"    [{req_id}] OK - product_name: {data.get('product_name', '?')!r}")
-        except Exception as e:
-            raw_preview = str(result)[:300]
-            parsed.append({"id": req_id, "status": "error", "error": str(e), "raw": raw_preview})
-            print(f"    [{req_id}] PARSE ERROR: {e}")
-    return parsed
-
-
-def run_listing_batch(gcs_client: gcs.Client, bucket_name: str) -> bool:
-    print("\n" + "=" * 60)
-    print("LISTING BATCH TEST  (gemini-2.5-flash)")
-    print("=" * 60)
-
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    input_blob = f"batch_poc/listing_{ts}/input.jsonl"
-    output_prefix = f"gs://{bucket_name}/batch_poc/listing_{ts}/output/"
-
-    rows = _build_listing_rows()
-    input_uri = _upload_jsonl(gcs_client, bucket_name, input_blob, rows)
-
-    try:
-        job = _submit_job(input_uri, output_prefix, MODEL_LISTING, f"listing-poc-{ts}")
-    except Exception as e:
-        print(f"  ERROR submitting listing batch job: {e}")
-        return False
-
-    if not _poll_job(job):
-        return False
-
-    print("\n  Downloading results...")
-    try:
-        out_prefix = f"batch_poc/listing_{ts}/output/"
-        blobs = _list_output_blobs(gcs_client, bucket_name, out_prefix)
-        raw_results: list[dict] = []
-        for blob in blobs:
-            if blob.name.endswith(".jsonl"):
-                for line in _download_blob_text(blob).splitlines():
-                    if line.strip():
-                        raw_results.append(json.loads(line))
-
-        if not raw_results:
-            print("  WARNING: No output JSONL files found in GCS output directory.")
-            return False
-
-        print(f"  Got {len(raw_results)} result(s)")
-        parsed = _parse_listing_results(raw_results)
-
-        out_path = REPO_ROOT / f"output/batch_test/listing_{ts}.json"
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(parsed, indent=2, ensure_ascii=False))
-        print(f"\n  Saved -> {out_path.relative_to(REPO_ROOT)}")
-        return True
-
-    except Exception as e:
-        print(f"  ERROR downloading results: {e}")
-        return False
-
-
-# ---------------------------------------------------------------------------
-# Image generation batch
+# Build JSONL requests from sample_data products
 # ---------------------------------------------------------------------------
 
 def _get_reference_images(product_folder: Path) -> list[tuple[str, str]]:
@@ -326,136 +145,144 @@ def _get_reference_images(product_folder: Path) -> list[tuple[str, str]]:
     return images
 
 
-def _build_image_rows(product_folder: Path) -> list[dict]:
-    ref_images = _get_reference_images(product_folder)
-    if not ref_images:
-        print(f"  WARNING: No reference images in {product_folder}")
-        return []
+def _build_image_rows(sample_dir: Path) -> tuple[list[dict], list[str]]:
+    rows: list[dict] = []
+    product_names: list[str] = []
 
-    prompts = [
-        (
-            "Generate a professional e-commerce product photograph of this EXACT item on a pure white "
-            "background. Product centered, filling 80% of the frame. No shadows, no text, no watermarks. "
-            "1024x1024 square format."
-        ),
-        (
-            "Generate a professional e-commerce product photograph of this EXACT item from a different "
-            "angle (side view or 3/4 view) on a pure white background. Same colors and design. "
-            "Centered, no text, no watermarks. 1024x1024 square format."
-        ),
-    ]
+    product_folders = sorted([
+        d for d in sample_dir.iterdir()
+        if d.is_dir() and d.name.startswith("product")
+    ])
 
-    rows = []
-    for prompt_text in prompts:
+    if not product_folders:
+        print(f"  ERROR: No product folders found in {sample_dir}")
+        return [], []
+
+    for folder in product_folders:
+        ref_images = _get_reference_images(folder)
+        if not ref_images:
+            print(f"  WARNING: No images in {folder.name}, skipping.")
+            continue
+
         parts = [{"inlineData": {"mimeType": mime, "data": data}} for mime, data in ref_images]
-        parts.append({"text": prompt_text})
+        parts.append({"text": IMAGE_PROMPT})
+
         rows.append({
             "request": {
                 "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
             }
         })
-    return rows
+        product_names.append(folder.name)
+        print(f"  {folder.name}: {len(ref_images)} reference image(s)")
+
+    return rows, product_names
 
 
-def _parse_image_results(raw_results: list[dict], out_dir: Path) -> list[dict]:
+# ---------------------------------------------------------------------------
+# Job submission and polling
+# ---------------------------------------------------------------------------
+
+def _submit_job(input_uri: str, output_prefix: str, display_name: str) -> BatchPredictionJob:
+    print(f"  Model  : {MODEL_IMAGE}")
+    print(f"  Input  : {input_uri}")
+    print(f"  Output : {output_prefix}")
+
+    job = BatchPredictionJob.submit(
+        source_model=MODEL_IMAGE,
+        input_dataset=input_uri,
+        output_uri_prefix=output_prefix,
+    )
+    print(f"  Job ID : {job.name}")
+    return job
+
+
+def _poll_job(job: BatchPredictionJob) -> bool:
+    print(f"\n  Polling every {POLL_INTERVAL_SEC}s (timeout: {POLL_TIMEOUT_SEC // 60} min)...")
+    start = time.time()
+
+    while True:
+        elapsed = int(time.time() - start)
+        if elapsed > POLL_TIMEOUT_SEC:
+            print(f"  TIMEOUT after {POLL_TIMEOUT_SEC // 60} minutes.")
+            print(f"  Job is still running: {job.name}")
+            return False
+
+        job.refresh()
+        state = job.state.name if hasattr(job.state, "name") else str(job.state)
+        ts = datetime.now().strftime("%H:%M:%S")
+        print(f"  [{ts}] {state}  (elapsed: {elapsed}s)")
+
+        if "SUCCEEDED" in state:
+            return True
+        if any(x in state for x in ("FAILED", "CANCELLED", "ERROR")):
+            err = getattr(job, "error", None)
+            print(f"  Job ended: {state}")
+            if err:
+                print(f"  Error detail: {err}")
+            return False
+
+        time.sleep(POLL_INTERVAL_SEC)
+
+
+# ---------------------------------------------------------------------------
+# Parse and save results
+# ---------------------------------------------------------------------------
+
+def _save_results(gcs_client: gcs.Client, bucket_name: str, out_prefix: str,
+                  product_names: list[str], ts: str) -> bool:
+    blobs = _list_output_blobs(gcs_client, bucket_name, out_prefix)
+    raw_results: list[dict] = []
+
+    for blob in blobs:
+        if blob.name.endswith(".jsonl"):
+            for line in blob.download_as_text().splitlines():
+                if line.strip():
+                    raw_results.append(json.loads(line))
+
+    if not raw_results:
+        print("  WARNING: No output JSONL files found in GCS.")
+        return False
+
+    print(f"  Got {len(raw_results)} result(s)")
+
+    out_dir = REPO_ROOT / f"output/batch_test/images_{ts}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    parsed = []
 
+    summary = []
     for i, result in enumerate(raw_results):
-        slot = i + 1
+        name = product_names[i] if i < len(product_names) else f"product_{i+1}"
         try:
             parts = result["response"]["candidates"][0]["content"]["parts"]
+            finish = result["response"]["candidates"][0].get("finishReason", "UNKNOWN")
             saved = False
             for part in parts:
                 if "inlineData" in part:
                     img_bytes = base64.b64decode(part["inlineData"]["data"])
-                    out_path = out_dir / f"slot_{slot}.jpg"
+                    out_path = out_dir / f"{name.replace(' ', '_')}.jpg"
                     out_path.write_bytes(img_bytes)
                     size_kb = len(img_bytes) // 1024
-                    print(f"    [slot_{slot}] OK - {size_kb} KB -> {out_path.name}")
-                    parsed.append({"slot": slot, "status": "ok", "file": str(out_path), "size_kb": size_kb})
+                    print(f"  [{name}] OK - {size_kb} KB -> {out_path.name}")
+                    summary.append({"product": name, "status": "ok", "file": str(out_path), "size_kb": size_kb})
                     saved = True
                     break
             if not saved:
                 texts = [p.get("text", "") for p in parts if "text" in p]
-                preview = " ".join(texts)[:200]
-                print(f"    [slot_{slot}] No image in response. Text: {preview!r}")
-                parsed.append({"slot": slot, "status": "no_image", "text": preview})
-        except KeyError as e:
-            print(f"    [slot_{slot}] Unexpected response shape (key: {e}). Raw: {str(result)[:200]}")
-            parsed.append({"slot": slot, "status": "error", "error": str(e)})
+                text_preview = " ".join(texts)[:200]
+                print(f"  [{name}] No image data in response (finish={finish}). Text: {text_preview!r}")
+                summary.append({"product": name, "status": "no_image", "finish": finish, "text": text_preview})
         except Exception as e:
-            print(f"    [slot_{slot}] ERROR: {e}")
-            parsed.append({"slot": slot, "status": "error", "error": str(e)})
+            print(f"  [{name}] ERROR parsing result: {e}")
+            summary.append({"product": name, "status": "error", "error": str(e)})
 
-    return parsed
+    summary_path = REPO_ROOT / f"output/batch_test/image_summary_{ts}.json"
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"\n  Images -> output/batch_test/images_{ts}/")
+    print(f"  Summary -> output/batch_test/image_summary_{ts}.json")
 
-
-def run_image_batch(gcs_client: gcs.Client, bucket_name: str) -> bool:
-    print("\n" + "=" * 60)
-    print("IMAGE GENERATION BATCH TEST  (gemini-2.5-flash-image)")
-    print("=" * 60)
-    print("  NOTE: This validates whether gemini-2.5-flash-image supports Batch API.")
-    print("        If submission fails, that is itself a useful result.")
-
-    product_folder = REPO_ROOT / "sample_data" / "product 1"
-    if not product_folder.exists():
-        print(f"  ERROR: {product_folder} not found. Cannot run image batch test.")
-        return False
-
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    input_blob = f"batch_poc/image_{ts}/input.jsonl"
-    output_prefix = f"gs://{bucket_name}/batch_poc/image_{ts}/output/"
-
-    rows = _build_image_rows(product_folder)
-    if not rows:
-        return False
-
-    ref_count = len(_get_reference_images(product_folder))
-    print(f"  {len(rows)} request(s), {ref_count} reference image(s) per request")
-    input_uri = _upload_jsonl(gcs_client, bucket_name, input_blob, rows)
-
-    try:
-        job = _submit_job(input_uri, output_prefix, MODEL_IMAGE, f"image-poc-{ts}")
-    except Exception as e:
-        print(f"\n  ERROR submitting image batch job: {e}")
-        print("\n  FINDING: gemini-2.5-flash-image does not support Batch API submission.")
-        print("  ACTION : Image generation must use standard (real-time) API only.")
-        print("           Budget mode for images is NOT available via Batch API.")
-        return False
-
-    if not _poll_job(job):
-        return False
-
-    print("\n  Downloading results...")
-    try:
-        out_prefix = f"batch_poc/image_{ts}/output/"
-        blobs = _list_output_blobs(gcs_client, bucket_name, out_prefix)
-        raw_results: list[dict] = []
-        for blob in blobs:
-            if blob.name.endswith(".jsonl"):
-                for line in _download_blob_text(blob).splitlines():
-                    if line.strip():
-                        raw_results.append(json.loads(line))
-
-        if not raw_results:
-            print("  WARNING: No output JSONL files found.")
-            return False
-
-        print(f"  Got {len(raw_results)} result(s)")
-        out_dir = REPO_ROOT / f"output/batch_test/images_{ts}"
-        parsed = _parse_image_results(raw_results, out_dir)
-
-        summary_path = REPO_ROOT / f"output/batch_test/image_summary_{ts}.json"
-        summary_path.write_text(json.dumps(parsed, indent=2))
-        print(f"\n  Images saved -> output/batch_test/images_{ts}/")
-        print(f"  Summary    -> output/batch_test/image_summary_{ts}.json")
-        return True
-
-    except Exception as e:
-        print(f"  ERROR downloading results: {e}")
-        return False
+    ok_count = sum(1 for r in summary if r["status"] == "ok")
+    print(f"\n  Result: {ok_count}/{len(raw_results)} images saved successfully")
+    return ok_count > 0
 
 
 # ---------------------------------------------------------------------------
@@ -463,10 +290,8 @@ def run_image_batch(gcs_client: gcs.Client, bucket_name: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Vertex AI Gemini Batch API POC — Phase 3 Task 6")
-    parser.add_argument("--bucket", default=None, help="GCS bucket name (overrides GCS_BATCH_BUCKET in .env)")
-    parser.add_argument("--mode", choices=["listing", "image", "both"], default="both",
-                        help="Which batch test to run (default: both)")
+    parser = argparse.ArgumentParser(description="Batch API POC — Image Generation (Phase 3 Task 6)")
+    parser.add_argument("--bucket", default=None, help="GCS bucket (overrides GCS_BATCH_BUCKET in .env)")
     args = parser.parse_args()
 
     project, location, key_file = _load_env()
@@ -476,32 +301,56 @@ def main() -> None:
         sys.exit(1)
 
     print("=" * 60)
-    print("Vertex AI Gemini Batch API POC — Phase 3 Task 6")
+    print("Batch API POC - Image Generation (gemini-2.5-flash-image)")
     print("=" * 60)
     print(f"  Project  : {project}")
     print(f"  Location : {location}")
     print(f"  Bucket   : {bucket_name}")
-    print(f"  Mode     : {args.mode}")
 
     credentials = _get_credentials(key_file)
     gcs_client = _init_clients(project, location, credentials)
 
-    results: dict[str, bool] = {}
+    sample_dir = REPO_ROOT / "sample_data"
+    print(f"\n  Building requests from {sample_dir} ...")
+    rows, product_names = _build_image_rows(sample_dir)
 
-    if args.mode in ("listing", "both"):
-        results["listing"] = run_listing_batch(gcs_client, bucket_name)
+    if not rows:
+        print("ERROR: No image requests could be built.")
+        sys.exit(1)
 
-    if args.mode in ("image", "both"):
-        results["image"] = run_image_batch(gcs_client, bucket_name)
+    print(f"  Total requests: {len(rows)}")
+
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    input_blob = f"batch_poc/image_{ts}/input.jsonl"
+    output_prefix = f"gs://{bucket_name}/batch_poc/image_{ts}/output/"
+
+    input_uri = _upload_jsonl(gcs_client, bucket_name, input_blob, rows)
+
+    print("\n  Submitting batch job...")
+    try:
+        job = _submit_job(input_uri, output_prefix, f"image-poc-{ts}")
+    except Exception as e:
+        print(f"\n  ERROR submitting job: {e}")
+        print("\n  FINDING: gemini-2.5-flash-image may not support Batch API.")
+        print("  This means Budget mode for image generation is NOT available.")
+        print("  Image generation must use the standard real-time API only.")
+        sys.exit(1)
+
+    success = _poll_job(job)
+    if not success:
+        print("  Job did not complete successfully.")
+        sys.exit(1)
+
+    print("\n  Downloading results...")
+    out_prefix = f"batch_poc/image_{ts}/output/"
+    ok = _save_results(gcs_client, bucket_name, out_prefix, product_names, ts)
 
     print("\n" + "=" * 60)
     print("SUMMARY")
     print("=" * 60)
-    for mode, success in results.items():
-        status = "PASS" if success else "FAIL"
-        print(f"  {mode:<10}: {status}")
-
-    sys.exit(0 if all(results.values()) else 1)
+    print(f"  Batch API supported : YES")
+    print(f"  Images saved        : {'YES' if ok else 'NO - check output above'}")
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":
