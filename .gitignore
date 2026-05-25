@@ -6,6 +6,13 @@
 # User-uploaded product photos (can be large)
 sample_data/product_photos/
 
+# Phase 3 test image folders (local dev only — not versioned)
+sample_data/product */
+sample_data/product_*/
+
+# Generated output files from POC / dev runs
+output/
+
 # Local file storage
 app/storage/
 

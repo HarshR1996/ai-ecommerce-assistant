@@ -1,0 +1,33 @@
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+
+# Config
+pydantic-settings==2.6.1
+
+# Auth
+python-jose[cryptography]==3.3.0
+
+# Database
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
+alembic==1.14.0
+
+# Task queue
+celery[redis]==5.4.0
+
+# Cache / broker
+redis[asyncio]==5.2.0
+
+# File handling
+python-multipart==0.0.20
+openpyxl==3.1.5
+Pillow==11.0.0
+
+# AI
+google-genai==1.10.0
+
+# Dev / testing
+pytest==8.3.4
+pytest-asyncio==0.24.0
+httpx==0.28.1
