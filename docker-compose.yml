@@ -1,0 +1,119 @@
+services:
+
+  # ---------------------------------------------------------------------------
+  # Infrastructure
+  # ---------------------------------------------------------------------------
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ai_ecommerce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_ecommerce}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_ecommerce}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Application — shared build, different CMD per service
+  # ---------------------------------------------------------------------------
+
+  api:
+    build: .
+    command: api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_ecommerce}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ai_ecommerce}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_PATH: /app/storage
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - app_storage:/app/storage
+      - ${GCP_CREDENTIALS_FILE:-/dev/null}:/gcp/key.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker-listing:
+    build: .
+    command: worker-listing
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_ecommerce}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ai_ecommerce}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_PATH: /app/storage
+    volumes:
+      - app_storage:/app/storage
+      - ${GCP_CREDENTIALS_FILE:-/dev/null}:/gcp/key.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker-image:
+    build: .
+    command: worker-image
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_ecommerce}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ai_ecommerce}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_PATH: /app/storage
+    volumes:
+      - app_storage:/app/storage
+      - ${GCP_CREDENTIALS_FILE:-/dev/null}:/gcp/key.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker-batch:
+    build: .
+    command: worker-batch
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_ecommerce}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ai_ecommerce}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_PATH: /app/storage
+    volumes:
+      - app_storage:/app/storage
+      - ${GCP_CREDENTIALS_FILE:-/dev/null}:/gcp/key.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  app_storage:

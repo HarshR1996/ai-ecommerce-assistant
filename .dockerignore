@@ -1,0 +1,26 @@
+.env
+.env.*
+.git
+.gitignore
+.claude
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Dev / research artifacts
+prototypes/
+docs/
+sample_data/
+output/
+
+# Local storage (runtime data, not code)
+storage/
+
+# IDE
+.vscode/
+.idea/
