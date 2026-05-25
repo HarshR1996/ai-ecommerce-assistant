@@ -26,6 +26,8 @@ Pillow==11.0.0
 
 # AI
 google-genai==1.10.0
+google-cloud-aiplatform>=1.70.0   # Vertex AI Batch API (budget mode)
+google-cloud-storage>=2.18.0      # GCS input/output for batch jobs
 
 # Dev / testing
 pytest==8.3.4

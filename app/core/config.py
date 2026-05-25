@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = ""
     storage_backend: str = "local"
     storage_path: str = "/app/storage"
+    gcs_batch_bucket: str = ""  # Required for batch/budget mode only
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
