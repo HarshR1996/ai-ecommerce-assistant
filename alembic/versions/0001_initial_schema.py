@@ -15,37 +15,55 @@ down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+# postgresql.ENUM with create_type=False — type is pre-created via DO...EXCEPTION below
+_task_type = postgresql.ENUM(name="task_type", create_type=False)
+_task_status = postgresql.ENUM(name="task_status", create_type=False)
+_image_mode = postgresql.ENUM(name="image_mode", create_type=False)
+_generation_method = postgresql.ENUM(name="generation_method", create_type=False)
+_api_call_mode = postgresql.ENUM(name="api_call_mode", create_type=False)
+
 
 def upgrade() -> None:
-    # --- Enum types ---
-    task_type = postgresql.ENUM(
-        "LISTING", "IMAGE_GENERATION", "IMAGE_ANALYSIS", "COMBINED",
-        name="task_type",
-    )
-    task_status = postgresql.ENUM(
-        "PENDING", "PROCESSING", "COMPLETED", "FAILED",
-        name="task_status",
-    )
-    image_mode = postgresql.ENUM("fast", "budget", name="image_mode")
-    generation_method = postgresql.ENUM(
-        "ai_generated", "code_generated", name="generation_method"
-    )
-    api_call_mode = postgresql.ENUM("standard", "batch", name="api_call_mode")
-
-    task_type.create(op.get_bind(), checkfirst=True)
-    task_status.create(op.get_bind(), checkfirst=True)
-    image_mode.create(op.get_bind(), checkfirst=True)
-    generation_method.create(op.get_bind(), checkfirst=True)
-    api_call_mode.create(op.get_bind(), checkfirst=True)
+    # Create enum types idempotently using DO...EXCEPTION (works reliably with asyncpg)
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            CREATE TYPE task_type AS ENUM ('LISTING', 'IMAGE_GENERATION', 'IMAGE_ANALYSIS', 'COMBINED');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            CREATE TYPE task_status AS ENUM ('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            CREATE TYPE image_mode AS ENUM ('fast', 'budget');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            CREATE TYPE generation_method AS ENUM ('ai_generated', 'code_generated');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            CREATE TYPE api_call_mode AS ENUM ('standard', 'batch');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+    """))
 
     # --- tasks ---
     op.create_table(
         "tasks",
         sa.Column("id", postgresql.UUID(as_uuid=True), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("user_id", sa.String(255), nullable=False),
-        sa.Column("type", sa.Enum("LISTING", "IMAGE_GENERATION", "IMAGE_ANALYSIS", "COMBINED", name="task_type"), nullable=False),
-        sa.Column("status", sa.Enum("PENDING", "PROCESSING", "COMPLETED", "FAILED", name="task_status"), server_default="PENDING", nullable=False),
-        sa.Column("image_mode", sa.Enum("fast", "budget", name="image_mode"), nullable=True),
+        sa.Column("type", _task_type, nullable=False),
+        sa.Column("status", _task_status, server_default="PENDING", nullable=False),
+        sa.Column("image_mode", _image_mode, nullable=True),
         sa.Column("platform", sa.String(50), server_default="meesho", nullable=False),
         sa.Column("category", sa.String(255), nullable=True),
         sa.Column("total_products", sa.Integer(), server_default="1", nullable=False),
@@ -81,7 +99,7 @@ def upgrade() -> None:
         sa.Column("id", postgresql.UUID(as_uuid=True), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("task_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("product_index", sa.Integer(), nullable=False),
-        sa.Column("status", sa.Enum("PENDING", "PROCESSING", "COMPLETED", "FAILED", name="task_status"), server_default="PENDING", nullable=False),
+        sa.Column("status", _task_status, server_default="PENDING", nullable=False),
         sa.Column("input_description", sa.Text(), nullable=True),
         sa.Column("input_image_paths", postgresql.JSONB(), nullable=True),
         sa.Column("analysis_result", postgresql.JSONB(), nullable=True),
@@ -106,7 +124,7 @@ def upgrade() -> None:
         sa.Column("product_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("slot", sa.Integer(), nullable=False),
         sa.Column("shot_type", sa.String(50), nullable=False),
-        sa.Column("generation_method", sa.Enum("ai_generated", "code_generated", name="generation_method"), nullable=False),
+        sa.Column("generation_method", _generation_method, nullable=False),
         sa.Column("file_path", sa.Text(), nullable=True),
         sa.Column("file_size_bytes", sa.Integer(), nullable=True),
         sa.Column("width", sa.Integer(), server_default="1024", nullable=False),
@@ -157,7 +175,7 @@ def upgrade() -> None:
         sa.Column("task_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("model", sa.String(100), nullable=False),
         sa.Column("call_type", sa.String(50), nullable=False),
-        sa.Column("mode", sa.Enum("standard", "batch", name="api_call_mode"), nullable=False),
+        sa.Column("mode", _api_call_mode, nullable=False),
         sa.Column("tokens_input", sa.Integer(), nullable=False),
         sa.Column("tokens_output", sa.Integer(), nullable=False),
         sa.Column("cost_usd", sa.Numeric(10, 6), nullable=False),
