@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 from app.db.repositories.task_repo import TaskProductRepository, TaskRepository
-from app.db.session import AsyncSessionLocal
+from app.db.session import worker_session
 from app.services.gemini_client import get_client
 from app.services.image_service import ImageService
 from app.workers.celery_app import celery_app
@@ -39,7 +39,7 @@ def analyze_image(self, task_id: str) -> dict:
 
 
 async def _run_image_pipeline(task_id: str) -> dict:
-    async with AsyncSessionLocal() as session:
+    async with worker_session() as session:
         task_repo = TaskRepository(session)
         product_repo = TaskProductRepository(session)
 
@@ -80,7 +80,7 @@ async def _run_image_pipeline(task_id: str) -> dict:
 
 
 async def _run_analysis_pipeline(task_id: str) -> dict:
-    async with AsyncSessionLocal() as session:
+    async with worker_session() as session:
         task_repo = TaskRepository(session)
         product_repo = TaskProductRepository(session)
 

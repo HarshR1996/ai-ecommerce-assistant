@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -22,7 +22,7 @@ class ApiCostLog(Base):
     )
     model: Mapped[str] = mapped_column(String(100), nullable=False)
     call_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    mode: Mapped[ApiCallMode] = mapped_column(nullable=False)
+    mode: Mapped[ApiCallMode] = mapped_column(Enum(ApiCallMode, name="api_call_mode", create_type=False, values_callable=lambda e: [x.value for x in e]), nullable=False)
 
     tokens_input: Mapped[int] = mapped_column(Integer, nullable=False)
     tokens_output: Mapped[int] = mapped_column(Integer, nullable=False)

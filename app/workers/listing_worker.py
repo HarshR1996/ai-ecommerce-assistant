@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.db.repositories.task_repo import TaskProductRepository, TaskRepository
-from app.db.session import AsyncSessionLocal
+from app.db.session import worker_session
 from app.services.gemini_client import get_client
 from app.services.listing_service import ListingService
 from app.services.quality_gate import to_dict as quality_to_dict
@@ -33,7 +33,7 @@ def generate_listing(self, task_id: str) -> dict:
 
 
 async def _run_listing_pipeline(task_id: str) -> dict:
-    async with AsyncSessionLocal() as session:
+    async with worker_session() as session:
         task_repo = TaskRepository(session)
         product_repo = TaskProductRepository(session)
 

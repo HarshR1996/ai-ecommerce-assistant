@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, Numeric, Text, text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, Numeric, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -21,7 +21,7 @@ class TaskProduct(Base):
         UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False
     )
     product_index: Mapped[int] = mapped_column(Integer, nullable=False)
-    status: Mapped[TaskStatus] = mapped_column(nullable=False, server_default="PENDING")
+    status: Mapped[TaskStatus] = mapped_column(Enum(TaskStatus, name="task_status", create_type=False, values_callable=lambda e: [x.value for x in e]), nullable=False, server_default="PENDING")
 
     input_description: Mapped[str | None] = mapped_column(Text)
     input_image_paths: Mapped[dict | None] = mapped_column(JSONB)

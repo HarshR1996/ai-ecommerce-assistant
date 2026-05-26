@@ -48,7 +48,7 @@ async def generate_images(
     current_user: CurrentUser,
     product_images: Annotated[list[UploadFile], File(description="Raw product photos (1-5)")],
     product_description: Annotated[str | None, Form(max_length=500)] = None,
-    num_images: Annotated[Literal[2, 4], Form()] = 4,
+    num_images: Annotated[int, Form()] = 4,
     mode: Annotated[Literal["fast", "budget"], Form()] = "fast",
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -57,6 +57,11 @@ async def generate_images(
     fast = standard API (~50s, full price). budget = Batch API (30min–2hr, 50% cheaper).
     Returns a task_id for polling via GET /images/status/{task_id}.
     """
+    if num_images not in (2, 4):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "VALIDATION_ERROR", "message": "num_images must be 2 or 4"},
+        )
     if not product_images:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

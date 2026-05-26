@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI E-Commerce Assistant — Test UI</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #f0f2f5;
+    color: #1a1a2e;
+    min-height: 100vh;
+  }
+
+  header {
+    background: #16213e;
+    color: white;
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header .badge {
+    background: #0f3460;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    color: #e94560;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+
+  /* Token bar */
+  .token-bar {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .token-bar .field { flex: 1; }
+  .token-bar label { font-size: 12px; font-weight: 600; color: #555; margin-bottom: 4px; display: block; }
+  .token-bar input {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: monospace;
+  }
+  .token-status {
+    font-size: 12px;
+    margin-top: 6px;
+    height: 16px;
+  }
+  .token-status.ok { color: #16a34a; }
+  .token-status.err { color: #dc2626; }
+
+  /* Grid */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+
+  /* Card */
+  .card {
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 14px 20px;
+    background: #16213e;
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-header .icon { font-size: 18px; }
+  .card-body { padding: 20px; }
+
+  /* Form elements */
+  .field { margin-bottom: 14px; }
+  label { font-size: 12px; font-weight: 600; color: #374151; display: block; margin-bottom: 5px; }
+  input[type="text"], input[type="file"], select, textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 13px;
+    background: #fafafa;
+    transition: border-color 0.15s;
+  }
+  input[type="text"]:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: #0f3460;
+    background: white;
+  }
+  input[type="file"] { padding: 6px 10px; cursor: pointer; }
+  textarea { resize: vertical; min-height: 60px; font-family: inherit; }
+  select { cursor: pointer; }
+
+  /* Products list (listing) */
+  .products-list { margin-bottom: 10px; }
+  .product-row {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 8px;
+    background: #f9fafb;
+    position: relative;
+  }
+  .product-row-header {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6b7280;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .btn-remove {
+    background: none;
+    border: none;
+    color: #dc2626;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 0;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 18px;
+    border: none;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-primary { background: #0f3460; color: white; }
+  .btn-primary:hover:not(:disabled) { background: #16213e; }
+  .btn-success { background: #16a34a; color: white; }
+  .btn-success:hover:not(:disabled) { background: #15803d; }
+  .btn-outline { background: white; color: #374151; border: 1px solid #d1d5db; }
+  .btn-outline:hover:not(:disabled) { background: #f3f4f6; }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-full { width: 100%; justify-content: center; }
+
+  /* Status box */
+  .status-box {
+    margin-top: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    overflow: hidden;
+    display: none;
+  }
+  .status-box.visible { display: block; }
+  .status-header {
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .status-PENDING { background: #fef3c7; color: #92400e; }
+  .status-PROCESSING { background: #dbeafe; color: #1e40af; }
+  .status-COMPLETED { background: #dcfce7; color: #166534; }
+  .status-FAILED { background: #fee2e2; color: #991b1b; }
+  .status-body { padding: 12px 14px; font-size: 12px; color: #4b5563; }
+  .status-body pre {
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: #f9fafb;
+    padding: 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .progress-bar-wrap {
+    height: 6px;
+    background: #e5e7eb;
+    border-radius: 3px;
+    overflow: hidden;
+    margin: 8px 0;
+  }
+  .progress-bar {
+    height: 100%;
+    background: #0f3460;
+    transition: width 0.4s;
+    border-radius: 3px;
+  }
+
+  /* Spinner */
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    display: inline-block;
+    animation: spin 0.7s linear infinite;
+    opacity: 0.7;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  hr { border: none; border-top: 1px solid #e5e7eb; margin: 16px 0; }
+  .hint { font-size: 11px; color: #9ca3af; margin-top: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>AI E-Commerce Assistant</h1>
+  <span class="badge">TEST UI</span>
+</header>
+
+<div class="container">
+
+  <!-- Token bar -->
+  <div class="token-bar">
+    <div class="field">
+      <label>Bearer Token (JWT)</label>
+      <input type="text" id="tokenInput" placeholder="Paste your JWT here — run: python scripts/generate_test_token.py">
+      <div class="token-status" id="tokenStatus"></div>
+    </div>
+    <button class="btn btn-outline" onclick="setToken()">Set Token</button>
+  </div>
+
+  <div class="grid">
+
+    <!-- ── Listing Generation ── -->
+    <div class="card">
+      <div class="card-header">
+        <span class="icon">📋</span> Listing Generation
+      </div>
+      <div class="card-body">
+
+        <div class="field">
+          <label>Meesho Excel Template (.xlsx)</label>
+          <input type="file" id="listingTemplate" accept=".xlsx,.xls">
+        </div>
+
+        <div class="field">
+          <label>Products</label>
+          <div class="products-list" id="productsList">
+            <!-- product rows injected here -->
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="addProduct()">+ Add Product</button>
+        </div>
+
+        <div class="field">
+          <label>Mode</label>
+          <select id="listingMode">
+            <option value="fast">Fast (immediate)</option>
+            <option value="budget">Budget (50% cheaper, ~24h)</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="listingSubmitBtn" onclick="submitListing()">
+          Generate Listing
+        </button>
+
+        <div class="status-box" id="listingStatus">
+          <div class="status-header" id="listingStatusHeader"></div>
+          <div class="status-body" id="listingStatusBody"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── Image Generation ── -->
+    <div class="card">
+      <div class="card-header">
+        <span class="icon">🖼️</span> Image Generation
+      </div>
+      <div class="card-body">
+
+        <div class="field">
+          <label>Reference Product Images (2–4)</label>
+          <input type="file" id="refImages" accept="image/*" multiple>
+          <div class="hint">Upload 2–4 clear photos of the product</div>
+        </div>
+
+        <div class="field">
+          <label>Product Description (optional)</label>
+          <textarea id="imgDescription" rows="3" placeholder="e.g. Blue cotton kurta with floral embroidery, women's fashion"></textarea>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>Images to Generate</label>
+            <select id="numImages">
+              <option value="4">4 images</option>
+              <option value="2">2 images</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Mode</label>
+            <select id="imgMode">
+              <option value="fast">Fast</option>
+              <option value="budget">Budget</option>
+            </select>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="imgSubmitBtn" onclick="submitImages()">
+          Generate Images
+        </button>
+
+        <div class="status-box" id="imgStatus">
+          <div class="status-header" id="imgStatusHeader"></div>
+          <div class="status-body" id="imgStatusBody"></div>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- /grid -->
+</div><!-- /container -->
+
+<script>
+const API = 'http://localhost:8000/api/v1';
+const BASE = 'http://localhost:8000';
+let token = '';
+let listingPollTimer = null;
+let imgPollTimer = null;
+let productCount = 0;
+
+// ── Token ──────────────────────────────────────────────────────────────────
+function setToken() {
+  const val = document.getElementById('tokenInput').value.trim();
+  const el = document.getElementById('tokenStatus');
+  if (!val) { el.textContent = 'Paste a token first.'; el.className = 'token-status err'; return; }
+  token = val;
+  // Decode header+payload without verification (just for display)
+  try {
+    const parts = val.split('.');
+    const payload = JSON.parse(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/')));
+    const exp = payload.exp ? new Date(payload.exp * 1000).toLocaleString() : 'no expiry';
+    el.textContent = `✓ Set — user: ${payload.user_id || '?'}, tier: ${payload.tier || '?'}, expires: ${exp}`;
+    el.className = 'token-status ok';
+  } catch {
+    el.textContent = '✓ Token set (could not decode payload)';
+    el.className = 'token-status ok';
+  }
+}
+
+function authHeaders() {
+  return { 'Authorization': `Bearer ${token}` };
+}
+
+function requireToken() {
+  if (!token) { alert('Set your Bearer Token first.'); return false; }
+  return true;
+}
+
+// ── Products list (listing) ────────────────────────────────────────────────
+function addProduct() {
+  const idx = productCount++;
+  const list = document.getElementById('productsList');
+  const div = document.createElement('div');
+  div.className = 'product-row';
+  div.id = `product-${idx}`;
+  div.innerHTML = `
+    <div class="product-row-header">
+      Product ${idx + 1}
+      <button class="btn-remove" onclick="removeProduct(${idx})" title="Remove">✕</button>
+    </div>
+    <div class="field">
+      <label>Product Image</label>
+      <input type="file" id="prodImg-${idx}" accept="image/*">
+    </div>
+    <div class="field">
+      <label>Description (optional)</label>
+      <input type="text" id="prodDesc-${idx}" placeholder="Product details...">
+    </div>
+  `;
+  list.appendChild(div);
+}
+
+function removeProduct(idx) {
+  const el = document.getElementById(`product-${idx}`);
+  if (el) el.remove();
+}
+
+// ── Submit Listing ─────────────────────────────────────────────────────────
+async function submitListing() {
+  if (!requireToken()) return;
+
+  const templateFile = document.getElementById('listingTemplate').files[0];
+  if (!templateFile) { alert('Select a Meesho Excel template.'); return; }
+
+  const mode = document.getElementById('listingMode').value;
+  const btn = document.getElementById('listingSubmitBtn');
+
+  // Collect products
+  const productRows = document.querySelectorAll('.product-row');
+  if (productRows.length === 0) { alert('Add at least one product.'); return; }
+
+  const fd = new FormData();
+  fd.append('template', templateFile);
+  fd.append('mode', mode);
+
+  let hasInput = false;
+  productRows.forEach(row => {
+    const idx = row.id.replace('product-', '');
+    const imgFile = document.getElementById(`prodImg-${idx}`)?.files[0];
+    const desc = document.getElementById(`prodDesc-${idx}`)?.value.trim();
+    if (imgFile) { fd.append('product_images', imgFile); hasInput = true; }
+    if (desc) { fd.append('product_descriptions', desc); hasInput = true; }
+  });
+
+  if (!hasInput) { alert('Add at least one product image or description.'); return; }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Submitting…';
+
+  try {
+    const res = await fetch(`${API}/listing/generate`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showListingStatus('FAILED', `Error ${res.status}`, JSON.stringify(data, null, 2));
+      return;
+    }
+    showListingStatus('PENDING', `Task submitted — ID: ${data.task_id}`, JSON.stringify(data, null, 2));
+    pollListing(data.task_id);
+  } catch (err) {
+    showListingStatus('FAILED', 'Network error', err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Generate Listing';
+  }
+}
+
+function pollListing(taskId) {
+  if (listingPollTimer) clearInterval(listingPollTimer);
+  listingPollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`${API}/listing/status/${taskId}`, { headers: authHeaders() });
+      const data = await res.json();
+      const status = data.status;
+      const progress = data.progress || {};
+      const pct = progress.total_products
+        ? Math.round((progress.completed_products / progress.total_products) * 100)
+        : 0;
+
+      let bodyHtml = `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+
+      if (status === 'PROCESSING' || status === 'PENDING') {
+        bodyHtml = `
+          <div>${progress.completed_products || 0} / ${progress.total_products || '?'} products</div>
+          <div class="progress-bar-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>
+          <pre>${JSON.stringify(data, null, 2)}</pre>`;
+      }
+
+      if (status === 'COMPLETED') {
+        clearInterval(listingPollTimer);
+        const dlUrl = data.result?.download_url;
+        bodyHtml = `
+          <div>✓ All ${progress.completed_products} products generated.</div>
+          ${dlUrl ? `<br><button class="btn btn-success btn-sm" onclick="downloadFile('${BASE}${dlUrl}', 'listing.xlsx')">⬇ Download Excel</button>` : ''}
+          <br><br><pre>${JSON.stringify(data, null, 2)}</pre>`;
+      }
+
+      if (status === 'FAILED') {
+        clearInterval(listingPollTimer);
+      }
+
+      showListingStatus(status, `Status: ${status}`, bodyHtml, true);
+    } catch (err) {
+      console.error('Poll error', err);
+    }
+  }, 3000);
+}
+
+function showListingStatus(status, title, body, isHtml = false) {
+  const box = document.getElementById('listingStatus');
+  const header = document.getElementById('listingStatusHeader');
+  const bodyEl = document.getElementById('listingStatusBody');
+
+  box.className = 'status-box visible';
+  header.className = `status-header status-${status}`;
+
+  const spin = (status === 'PENDING' || status === 'PROCESSING')
+    ? '<span class="spinner"></span> ' : '';
+  header.innerHTML = `${spin}${title}`;
+
+  if (isHtml) bodyEl.innerHTML = body;
+  else bodyEl.innerHTML = `<pre>${body}</pre>`;
+}
+
+// ── Submit Images ──────────────────────────────────────────────────────────
+async function submitImages() {
+  if (!requireToken()) return;
+
+  const refFiles = document.getElementById('refImages').files;
+  if (refFiles.length < 2) { alert('Upload at least 2 reference images.'); return; }
+  if (refFiles.length > 4) { alert('Maximum 4 reference images.'); return; }
+
+  const desc = document.getElementById('imgDescription').value.trim();
+  const numImages = document.getElementById('numImages').value;
+  const mode = document.getElementById('imgMode').value;
+  const btn = document.getElementById('imgSubmitBtn');
+
+  const fd = new FormData();
+  for (const f of refFiles) fd.append('product_images', f);
+  if (desc) fd.append('product_description', desc);
+  fd.append('num_images', numImages);
+  fd.append('mode', mode);
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Submitting…';
+
+  try {
+    const res = await fetch(`${API}/images/generate`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showImgStatus('FAILED', `Error ${res.status}`, JSON.stringify(data, null, 2));
+      return;
+    }
+    showImgStatus('PENDING', `Task submitted — ID: ${data.task_id}`, JSON.stringify(data, null, 2));
+    pollImages(data.task_id);
+  } catch (err) {
+    showImgStatus('FAILED', 'Network error', err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Generate Images';
+  }
+}
+
+function pollImages(taskId) {
+  if (imgPollTimer) clearInterval(imgPollTimer);
+  imgPollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`${API}/images/status/${taskId}`, { headers: authHeaders() });
+      const data = await res.json();
+      const status = data.status;
+
+      let bodyHtml = `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+
+      if (status === 'COMPLETED') {
+        clearInterval(imgPollTimer);
+        bodyHtml = `
+          <div>✓ Images generated.</div>
+          <br><button class="btn btn-success btn-sm" onclick="downloadFile('${API}/images/download/${taskId}', 'images.zip')">⬇ Download ZIP</button>
+          <br><br><pre>${JSON.stringify(data, null, 2)}</pre>`;
+      }
+
+      if (status === 'FAILED') clearInterval(imgPollTimer);
+
+      const spin = (status === 'PENDING' || status === 'PROCESSING')
+        ? '<span class="spinner"></span> ' : '';
+
+      showImgStatus(status, `${spin}Status: ${status}`, bodyHtml, true);
+    } catch (err) {
+      console.error('Poll error', err);
+    }
+  }, 3000);
+}
+
+function showImgStatus(status, title, body, isHtml = false) {
+  const box = document.getElementById('imgStatus');
+  const header = document.getElementById('imgStatusHeader');
+  const bodyEl = document.getElementById('imgStatusBody');
+
+  box.className = 'status-box visible';
+  header.className = `status-header status-${status}`;
+
+  const spin = (status === 'PENDING' || status === 'PROCESSING')
+    ? '<span class="spinner"></span> ' : '';
+  header.innerHTML = `${spin}${title}`;
+
+  if (isHtml) bodyEl.innerHTML = body;
+  else bodyEl.innerHTML = `<pre>${body}</pre>`;
+}
+
+// ── File download (with auth header) ──────────────────────────────────────
+async function downloadFile(url, filename) {
+  try {
+    const res = await fetch(url, { headers: authHeaders() });
+    if (!res.ok) { alert(`Download failed: ${res.status}`); return; }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (err) {
+    alert(`Download error: ${err.message}`);
+  }
+}
+
+// Init — add one product row by default
+addProduct();
+</script>
+</body>
+</html>

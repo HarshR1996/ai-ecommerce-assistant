@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -37,3 +38,31 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
+
+
+@asynccontextmanager
+async def worker_session() -> AsyncGenerator[AsyncSession, None]:
+    """
+    Celery workers call asyncio.run() per task, creating a new event loop each time.
+    The module-level engine's asyncpg pool is bound to the previous loop and cannot
+    be reused. This context manager creates a fresh engine per invocation and disposes
+    it on exit, keeping the pool lifetime within a single asyncio.run() call.
+    """
+    eng = create_async_engine(
+        _async_url(settings.database_url),
+        pool_size=5,
+        max_overflow=5,
+        pool_timeout=30,
+        echo=False,
+    )
+    factory = async_sessionmaker(
+        bind=eng,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autoflush=False,
+    )
+    try:
+        async with factory() as session:
+            yield session
+    finally:
+        await eng.dispose()

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.db.repositories.task_repo import TaskProductRepository, TaskRepository
-from app.db.session import AsyncSessionLocal
+from app.db.session import worker_session
 from app.services.batch_service import BatchService
 from app.services.gemini_client import get_client
 from app.services.template_reader import load_template
@@ -57,7 +57,7 @@ def poll_batch_job(self, task_id: str, job_type: str = "listing") -> dict:
 
 
 async def _submit_batch(task_id: str, job_type: str) -> dict:
-    async with AsyncSessionLocal() as session:
+    async with worker_session() as session:
         task_repo = TaskRepository(session)
         task = await task_repo.get_with_products(task_id)
         if task is None:
@@ -100,7 +100,7 @@ async def _submit_batch(task_id: str, job_type: str) -> dict:
 
 
 async def _poll_batch(task_id: str, job_type: str) -> dict:
-    async with AsyncSessionLocal() as session:
+    async with worker_session() as session:
         task_repo = TaskRepository(session)
         task = await task_repo.get_with_products(task_id)
         if task is None:

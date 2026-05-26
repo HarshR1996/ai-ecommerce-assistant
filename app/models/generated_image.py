@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -25,7 +25,7 @@ class GeneratedImage(Base):
     )
     slot: Mapped[int] = mapped_column(Integer, nullable=False)
     shot_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    generation_method: Mapped[GenerationMethod] = mapped_column(nullable=False)
+    generation_method: Mapped[GenerationMethod] = mapped_column(Enum(GenerationMethod, name="generation_method", create_type=False, values_callable=lambda e: [x.value for x in e]), nullable=False)
 
     file_path: Mapped[str | None] = mapped_column(Text)
     file_size_bytes: Mapped[int | None] = mapped_column(Integer)
